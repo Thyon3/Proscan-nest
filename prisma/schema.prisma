@@ -1,0 +1,39 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Profile {
+  id        String    @id @db.Uuid
+  email     String?   @unique
+  fullName  String?
+  avatarUrl String?
+  isPro     Boolean   @default(false)
+  proUntil  DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  documents Document[]
+
+  @@map("profiles")
+}
+
+model Document {
+  id           String   @id @default(uuid())
+  userId       String   @db.Uuid
+  title        String
+  scanMode     String
+  pageCount    Int
+  fileUrl      String
+  thumbnailUrl String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user Profile @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@map("documents")
+}
