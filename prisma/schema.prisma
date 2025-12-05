@@ -4,7 +4,6 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }
 
 model Profile {
@@ -22,18 +21,25 @@ model Profile {
 }
 
 model Document {
-  id           String   @id @default(uuid())
-  userId       String   @db.Uuid
+  id           String    @id @default(uuid())
+  userId       String    @db.Uuid
   title        String
-  scanMode     String
-  pageCount    Int
-  fileUrl      String
+  fileUrl      String    // Supabase Storage URL
   thumbnailUrl String?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  format       String    // 'pdf' or 'docx'
+  pageCount    Int
+  scanMode     String    // 'document', 'idCard', 'book', etc.
+  colorProfile String    @default("color")
+  textContent  String?   // For text/docx documents
+  tags         Json      @default("[]") // Array of strings
+  metadata     Json      @default("{}") // Map of string to string
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
-  user Profile @relation(fields: [userId], references: [id])
+  user Profile @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([userId, updatedAt])
+  @@index([userId, createdAt])
   @@map("documents")
 }

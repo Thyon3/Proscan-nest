@@ -1,0 +1,60 @@
+import {
+  IsString,
+  IsUUID,
+  IsInt,
+  IsOptional,
+  IsUrl,
+  IsEnum,
+  IsArray,
+  IsObject,
+  Min,
+  MaxLength,
+} from 'class-validator';
+
+/**
+ * DTO for creating a new document
+ * Matches Flutter DocumentModel structure
+ */
+export class CreateDocumentDto {
+  @IsUUID()
+  id: string;
+
+  @IsString()
+  @MaxLength(255)
+  title: string;
+
+  @IsUrl()
+  fileUrl: string; // Supabase Storage URL
+
+  @IsOptional()
+  @IsUrl()
+  thumbnailUrl?: string;
+
+  @IsEnum(['pdf', 'docx'])
+  format: 'pdf' | 'docx';
+
+  @IsInt()
+  @Min(1)
+  pageCount: number;
+
+  @IsString()
+  scanMode: string; // 'document', 'idCard', 'book', 'excel', 'slides', 'word', 'translate', 'scanCode'
+
+  @IsOptional()
+  @IsString()
+  colorProfile?: string; // 'color', 'grayscale', 'blackwhite'
+
+  @IsOptional()
+  @IsString()
+  textContent?: string; // For text/docx documents
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  tags?: string[];
+
+  @IsOptional()
+  @IsObject()
+  metadata?: Record<string, string>;
+}
+
