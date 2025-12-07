@@ -6,6 +6,8 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaClient } from '@prisma/client';
+import { Pool } from 'pg';
+import { PrismaPg } from '@prisma/adapter-pg';
 
 /**
  * Prisma Service - Manages database connection lifecycle
@@ -31,6 +33,7 @@ export class PrismaService
   implements OnModuleInit, OnModuleDestroy
 {
   private readonly logger = new Logger(PrismaService.name);
+  private pool: Pool | null = null;
 
   constructor(private readonly configService: ConfigService) {
     // Retrieve DATABASE_URL from ConfigService
@@ -43,15 +46,15 @@ export class PrismaService
       );
     }
 
-    // Prisma 7: Set DATABASE_URL in process.env before calling super()
-    // This ensures Prisma reads the correct connection URL
-    // Note: Prisma 7 reads from process.env.DATABASE_URL automatically
-    if (!process.env.DATABASE_URL) {
-      process.env.DATABASE_URL = databaseUrl;
-    }
+    // Prisma 7: Create PostgreSQL adapter with connection pool
+    // Prisma 7 requires either 'adapter' or 'accelerateUrl' in constructor
+    // Create pool as local variable (can't use 'this' before super())
+    const pool = new Pool({ connectionString: databaseUrl });
+    const adapter = new PrismaPg(pool);
 
-    // Initialize PrismaClient with logging configuration
+    // Initialize PrismaClient with adapter and logging configuration
     super({
+      adapter,
       log:
         process.env.NODE_ENV === 'development'
           ? [
@@ -67,6 +70,9 @@ export class PrismaService
       errorFormat:
         process.env.NODE_ENV === 'development' ? 'pretty' : 'minimal',
     });
+
+    // Store pool reference after super() call
+    this.pool = pool;
 
     // Set up event listeners for logging
     this.setupEventListeners();
@@ -114,12 +120,20 @@ export class PrismaService
 
   /**
    * Lifecycle hook: Called when the module is destroyed.
-   * Gracefully disconnects from the database.
+   * Gracefully disconnects from the database and closes the connection pool.
    */
   async onModuleDestroy(): Promise<void> {
     try {
       this.logger.log('Disconnecting from database...');
       await this.$disconnect();
+      
+      // Close the PostgreSQL connection pool
+      if (this.pool) {
+        await this.pool.end();
+        this.pool = null;
+        this.logger.log('Connection pool closed');
+      }
+      
       this.logger.log('Database disconnected successfully');
     } catch (error) {
       this.logger.error(
