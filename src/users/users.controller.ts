@@ -110,12 +110,12 @@ export class UsersController {
 
     // Extract user metadata (name, avatar, etc.)
     const metadata = user.user_metadata || user.raw_user_meta_data || {};
-    const fullName = metadata.full_name || metadata.name || null;
-    const avatarUrl = metadata.avatar_url || metadata.picture || null;
+    const fullName = metadata.full_name || metadata.name || undefined;
+    const avatarUrl = metadata.avatar_url || metadata.picture || undefined;
 
     const profileData: CreateProfileDto = {
       id: user.id,
-      email: user.email || null,
+      email: user.email || undefined,
       fullName: fullName,
       avatarUrl: avatarUrl,
     };

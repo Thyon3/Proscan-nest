@@ -38,20 +38,25 @@ export class UsersService {
         }
       }
 
+      // Convert undefined to null for Prisma (database expects null, not undefined)
+      const emailValue = email ?? null;
+      const fullNameValue = fullName ?? null;
+      const avatarUrlValue = avatarUrl ?? null;
+
       // Upsert profile - creates if doesn't exist, updates if it does
       const profile = await this.prisma.profile.upsert({
         where: { id },
         update: {
-          email: email || undefined,
-          fullName: fullName || undefined,
-          avatarUrl: avatarUrl || undefined,
+          email: emailValue,
+          fullName: fullNameValue,
+          avatarUrl: avatarUrlValue,
           updatedAt: new Date(),
         },
         create: {
           id,
-          email: email || null,
-          fullName: fullName || null,
-          avatarUrl: avatarUrl || null,
+          email: emailValue,
+          fullName: fullNameValue,
+          avatarUrl: avatarUrlValue,
         },
       });
 
