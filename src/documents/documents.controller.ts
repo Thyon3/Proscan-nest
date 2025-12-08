@@ -42,7 +42,21 @@ export class DocumentsController {
     @CurrentUser() user: { id: string },
     @Body() createDto: CreateDocumentDto,
   ) {
-    this.logger.log(`Creating document ${createDto.id} for user ${user.id}`);
+    this.logger.log(
+      `📝 Creating document ${createDto.id} for user ${user.id}`,
+    );
+    this.logger.debug('Document creation request', {
+      id: createDto.id,
+      title: createDto.title,
+      format: createDto.format,
+      pageCount: createDto.pageCount,
+      scanMode: createDto.scanMode,
+      colorProfile: createDto.colorProfile,
+      hasTextContent: !!createDto.textContent,
+      tagsCount: createDto.tags?.length || 0,
+      metadataCount: createDto.metadata ? Object.keys(createDto.metadata).length : 0,
+      fileUrl: createDto.fileUrl.substring(0, 50) + '...',
+    });
     return this.documentsService.createDocument(user.id, createDto);
   }
 

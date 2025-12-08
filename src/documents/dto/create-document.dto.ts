@@ -23,8 +23,8 @@ export class CreateDocumentDto {
   @MaxLength(255)
   title: string;
 
-  @IsUrl()
-  fileUrl: string; // Supabase Storage URL
+  @IsString()
+  fileUrl: string; // Supabase Storage URL (using @IsString instead of @IsUrl for more lenient validation)
 
   @IsOptional()
   @IsUrl()

@@ -69,7 +69,7 @@ export class DocumentsService {
         throw new NotFoundException(`User with ID ${userId} not found`);
       }
 
-      // Create document
+      // Create document with all metadata fields
       const document = await this.prisma.document.create({
         data: {
           id: data.id,
@@ -87,7 +87,24 @@ export class DocumentsService {
         },
       });
 
-      this.logger.log(`Document ${document.id} created successfully`);
+      this.logger.log(
+        `✅ Document ${document.id} created successfully in PostgreSQL`,
+      );
+      this.logger.debug('Document details', {
+        id: document.id,
+        title: document.title,
+        format: document.format,
+        pageCount: document.pageCount,
+        scanMode: document.scanMode,
+        colorProfile: document.colorProfile,
+        hasTextContent: !!document.textContent,
+        tagsCount: Array.isArray(document.tags) ? document.tags.length : 0,
+        metadataCount: typeof document.metadata === 'object' && document.metadata !== null
+          ? Object.keys(document.metadata).length
+          : 0,
+        fileUrl: document.fileUrl,
+        thumbnailUrl: document.thumbnailUrl,
+      });
       return document;
     } catch (error) {
       if (

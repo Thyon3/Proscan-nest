@@ -30,8 +30,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 @Injectable()
 export class PrismaService
   extends PrismaClient
-  implements OnModuleInit, OnModuleDestroy
-{
+  implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(PrismaService.name);
   private pool: Pool | null = null;
 
@@ -42,7 +41,7 @@ export class PrismaService
     if (!databaseUrl) {
       throw new Error(
         'DATABASE_URL is not configured in environment variables. ' +
-          'Please ensure DATABASE_URL is set in your .env file.',
+        'Please ensure DATABASE_URL is set in your .env file.',
       );
     }
 
@@ -58,15 +57,15 @@ export class PrismaService
       log:
         process.env.NODE_ENV === 'development'
           ? [
-              { emit: 'event', level: 'query' },
-              { emit: 'event', level: 'error' },
-              { emit: 'event', level: 'info' },
-              { emit: 'event', level: 'warn' },
-            ]
+            { emit: 'event', level: 'query' },
+            { emit: 'event', level: 'error' },
+            { emit: 'event', level: 'info' },
+            { emit: 'event', level: 'warn' },
+          ]
           : [
-              { emit: 'event', level: 'error' },
-              { emit: 'event', level: 'warn' },
-            ],
+            { emit: 'event', level: 'error' },
+            { emit: 'event', level: 'warn' },
+          ],
       errorFormat:
         process.env.NODE_ENV === 'development' ? 'pretty' : 'minimal',
     });
@@ -126,14 +125,12 @@ export class PrismaService
     try {
       this.logger.log('Disconnecting from database...');
       await this.$disconnect();
-      
       // Close the PostgreSQL connection pool
       if (this.pool) {
         await this.pool.end();
         this.pool = null;
         this.logger.log('Connection pool closed');
       }
-      
       this.logger.log('Database disconnected successfully');
     } catch (error) {
       this.logger.error(
@@ -156,4 +153,3 @@ export class PrismaService
     }
   }
 }
-
