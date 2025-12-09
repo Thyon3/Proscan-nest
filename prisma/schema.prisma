@@ -8,41 +8,47 @@ datasource db {
 }
 
 model Profile {
-  id        String    @id @db.Uuid
-  email     String?   @unique
-  fullName  String?
-  avatarUrl String?
-  isPro     Boolean   @default(false)
-  proUntil  DateTime?
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  documents Document[]
+  id         String    @id @db.Uuid
+  email      String?   @unique
+  fullName   String?   @map("full_name")
+  avatarUrl  String?   @map("avatar_url")
+  isPro      Boolean   @default(false) @map("is_pro")
+  
+  // Map to real column in database
+  proUntil   DateTime? @map("subscription_end_date")
+
+  createdAt  DateTime  @default(now())     @map("created_at")
+  updatedAt  DateTime  @updatedAt          @map("updated_at")
+
+  documents  Document[]
 
   @@schema("public")
   @@map("profiles")
 }
 
+
 model Document {
   id           String    @id @default(uuid())
   userId       String    @db.Uuid
   title        String
-  fileUrl      String    // Supabase Storage URL
-  thumbnailUrl String?
-  format       String    // 'pdf' or 'docx'
+  scanMode     String
   pageCount    Int
-  scanMode     String    // 'document', 'idCard', 'book', etc.
+  fileUrl      String
+  thumbnailUrl String?
+  format       String    @default("pdf")
   colorProfile String    @default("color")
-  textContent  String?   // For text/docx documents
-  tags         Json      @default("[]") // Array of strings
-  metadata     Json      @default("{}") // Map of string to string
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  tags         Json?     @default("[]")
+  metadata     Json?     @default("{}")
+  textContent  String?
 
-  user Profile @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // THESE LINES ARE MANDATORY — DO NOT REMOVE
+  createdAt    DateTime  @default(now())     @map("created_at")
+  updatedAt    DateTime  @updatedAt          @map("updated_at")
+
+  user         Profile   @relation(fields: [userId], references: [id])
 
   @@schema("public")
   @@index([userId])
-  @@index([userId, updatedAt])
-  @@index([userId, createdAt])
+  @@index([createdAt])
   @@map("documents")
 }
