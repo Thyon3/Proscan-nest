@@ -126,5 +126,95 @@ export class DocumentsCleanupProcessor {
     }
   }
 
+  /**
+   * Deletes files from Supabase Storage for a document
+   *
+   * @param document - Document record with fileUrl and thumbnailUrl
+   * @throws Error if deletion fails
+   */
+  private async deleteFromStorage(document: any): Promise<void> {
+    if (!this.supabase) {
+      this.logger.warn('Supabase client not initialized, skipping storage deletion');
+      return;
+    }
+
+    const filesToDelete: string[] = [];
+
+    // Extract file path from fileUrl
+    if (document.fileUrl) {
+      const filePath = this.extractStoragePath(document.fileUrl);
+      if (filePath) {
+        filesToDelete.push(filePath);
+      }
+    }
+
+    // Extract thumbnail path from thumbnailUrl
+    if (document.thumbnailUrl) {
+      const thumbPath = this.extractStoragePath(document.thumbnailUrl);
+      if (thumbPath) {
+        filesToDelete.push(thumbPath);
+      }
+    }
+
+    if (filesToDelete.length === 0) {
+      this.logger.warn(
+        `No valid storage paths found for document ${document.id}`,
+        { fileUrl: document.fileUrl, thumbnailUrl: document.thumbnailUrl },
+      );
+      return;
+    }
+
+    try {
+      const { data, error } = await this.supabase.storage
+        .from(this.storageBucket)
+        .remove(filesToDelete);
+
+      if (error) {
+        throw new Error(`Supabase storage deletion error: ${error.message}`);
+      }
+
+      this.logger.log(
+        `✅ Successfully deleted ${data?.length || 0} file(s) from Supabase Storage for document ${document.id}`,
+        { deletedFiles: data, documentId: document.id },
+      );
+    } catch (error) {
+      this.logger.error(
+        `Failed to delete files from Supabase Storage for document ${document.id}: ${error.message}`,
+        error.stack,
+        { documentId: document.id, filesToDelete },
+      );
+      throw error;
+    }
+  }
+
+  /**
+   * Extracts storage path from Supabase Storage URL
+   *
+   * @param url - Supabase Storage public URL
+   * @returns Storage path or null if extraction fails
+   */
+  private extractStoragePath(url: string): string | null {
+    try {
+      // Supabase Storage URL format:
+      // https://{project}.supabase.co/storage/v1/object/public/{bucket}/{path}
+      const urlObj = new URL(url);
+      const pathSegments = urlObj.pathname.split('/');
+
+      // Find the bucket index
+      const bucketIndex = pathSegments.indexOf(this.storageBucket);
+      if (bucketIndex >= 0 && bucketIndex < pathSegments.length - 1) {
+        // Extract path after bucket name
+        const path = pathSegments.slice(bucketIndex + 1).join('/');
+        return path;
+      }
+
+      return null;
+    } catch (error) {
+      this.logger.warn(`Failed to extract storage path from URL: ${url}`, {
+        error: error.message,
+      });
+      return null;
+    }
+  }
 }
 

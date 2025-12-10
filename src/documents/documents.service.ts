@@ -50,9 +50,16 @@ export class DocumentsService {
    *
    * @param userId - User UUID
    * @param data - Document data
+   * @param ipAddress - Optional IP address for audit logging
+   * @param userAgent - Optional user agent for audit logging
    * @returns Created document
    */
-  async createDocument(userId: string, data: CreateDocumentDto) {
+  async createDocument(
+    userId: string,
+    data: CreateDocumentDto,
+    ipAddress?: string,
+    userAgent?: string,
+  ) {
     try {
       this.logger.log(`Creating document ${data.id} for user ${userId}`);
 
@@ -70,18 +77,24 @@ export class DocumentsService {
         }
         // If same user, update instead
         this.logger.log(`Document ${data.id} exists for user, updating instead`);
-        return this.updateDocument(userId, data.id, {
-          title: data.title,
-          fileUrl: data.fileUrl,
-          thumbnailUrl: data.thumbnailUrl,
-          format: data.format,
-          pageCount: data.pageCount,
-          scanMode: data.scanMode,
-          colorProfile: data.colorProfile,
-          textContent: data.textContent,
-          tags: data.tags,
-          metadata: data.metadata,
-        });
+        return this.updateDocument(
+          userId,
+          data.id,
+          {
+            title: data.title,
+            fileUrl: data.fileUrl,
+            thumbnailUrl: data.thumbnailUrl,
+            format: data.format,
+            pageCount: data.pageCount,
+            scanMode: data.scanMode,
+            colorProfile: data.colorProfile,
+            textContent: data.textContent,
+            tags: data.tags,
+            metadata: data.metadata,
+          },
+          ipAddress,
+          userAgent,
+        );
       }
 
       // Verify user exists
@@ -136,8 +149,8 @@ export class DocumentsService {
         documentId: document.id,
         userId,
         newData: document as any,
-        ipAddress,
-        userAgent,
+        ipAddress: ipAddress || 'unknown',
+        userAgent: userAgent || 'unknown',
       });
 
       return document;
