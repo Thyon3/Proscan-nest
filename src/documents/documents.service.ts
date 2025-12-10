@@ -10,6 +10,7 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateDocumentDto } from './dto/create-document.dto';
 import { UpdateDocumentDto } from './dto/update-document.dto';
+import { SearchDocumentsDto } from './dto/search-documents.dto';
 import { Prisma } from '@prisma/client';
 import { StorageCleanupService } from '../storage/storage-cleanup.service';
 import { AuditLogService } from '../audit/audit-log.service';
@@ -331,6 +332,136 @@ export class DocumentsService {
       this.logger.error(
         `Failed to get documents for user ${userId}: ${error.message}`,
         error.stack,
+      );
+      throw error;
+    }
+  }
+
+  /**
+   * Searches documents with query, filtering, sorting, and pagination
+   *
+   * @param userId - User UUID
+   * @param searchDto - Search parameters
+   * @returns Paginated search results
+   */
+  async searchDocuments(
+    userId: string,
+    searchDto: SearchDocumentsDto,
+  ) {
+    try {
+      const page = searchDto.page ?? 0;
+      const pageSize = searchDto.pageSize ?? 20;
+      const skip = page * pageSize;
+      const take = pageSize;
+
+      // Build where clause
+      const where: Prisma.DocumentWhereInput = {
+        userId,
+        isDeleted: false, // Always exclude soft-deleted documents
+      };
+
+      // Add search query filter (searches title, textContent, and tags)
+      if (searchDto.q && searchDto.q.trim().length > 0) {
+        const query = searchDto.q.trim();
+        where.OR = [
+          { title: { contains: query, mode: 'insensitive' } },
+          { textContent: { contains: query, mode: 'insensitive' } },
+          { tags: { path: '$[*]', string_contains: query } },
+        ];
+      }
+
+      // Add scanMode filter
+      if (searchDto.scanMode) {
+        where.scanMode = searchDto.scanMode;
+      }
+
+      // Add date range filters
+      if (searchDto.dateFrom || searchDto.dateTo) {
+        where.createdAt = {};
+        if (searchDto.dateFrom) {
+          const dateFrom = new Date(searchDto.dateFrom);
+          if (!isNaN(dateFrom.getTime())) {
+            where.createdAt.gte = dateFrom;
+          }
+        }
+        if (searchDto.dateTo) {
+          const dateTo = new Date(searchDto.dateTo);
+          if (!isNaN(dateTo.getTime())) {
+            where.createdAt.lte = dateTo;
+          }
+        }
+      }
+
+      // Add page count range filters
+      if (searchDto.minPages !== undefined || searchDto.maxPages !== undefined) {
+        where.pageCount = {};
+        if (searchDto.minPages !== undefined) {
+          where.pageCount.gte = searchDto.minPages;
+        }
+        if (searchDto.maxPages !== undefined) {
+          where.pageCount.lte = searchDto.maxPages;
+        }
+      }
+
+      // Build orderBy clause
+      let orderBy: Prisma.DocumentOrderByWithRelationInput;
+      const order = searchDto.order ?? 'desc';
+      const sortBy = searchDto.sortBy ?? 'date';
+
+      switch (sortBy) {
+        case 'title':
+          orderBy = { title: order };
+          break;
+        case 'size':
+        case 'pages':
+          orderBy = { pageCount: order };
+          break;
+        case 'date':
+        default:
+          orderBy = { createdAt: order };
+          break;
+      }
+
+      // Execute query with pagination
+      const [documents, total] = await Promise.all([
+        this.prisma.document.findMany({
+          where,
+          orderBy,
+          skip,
+          take,
+        }),
+        this.prisma.document.count({
+          where,
+        }),
+      ]);
+
+      this.logger.debug('Search documents query', {
+        userId,
+        query: searchDto.q,
+        scanMode: searchDto.scanMode,
+        sortBy,
+        order,
+        page,
+        pageSize,
+        total,
+        resultsCount: documents.length,
+      });
+
+      return {
+        documents,
+        pagination: {
+          page,
+          pageSize,
+          total,
+          totalPages: Math.ceil(total / pageSize),
+          hasMore: skip + take < total,
+        },
+      };
+    } catch (error) {
+      this.logger.error(
+        `Failed to search documents for user ${userId}: ${error.message}`,
+        error.stack,
+        { searchDto },
       );
       throw error;
     }

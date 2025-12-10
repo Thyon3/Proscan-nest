@@ -20,6 +20,7 @@ import { DocumentsService } from './documents.service';
 import { CreateDocumentDto } from './dto/create-document.dto';
 import { UpdateDocumentDto } from './dto/update-document.dto';
 import { SyncDocumentsDto } from './dto/sync-documents.dto';
+import { SearchDocumentsDto } from './dto/search-documents.dto';
 import { SupabaseAuthGuard } from '../auth/guards/supabase-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { ThrottlerGuard, Throttle } from '@nestjs/throttler';
@@ -112,6 +113,29 @@ export class DocumentsController {
   ) {
     this.logger.log(`Getting documents for user ${user.id} (page ${page})`);
     return this.documentsService.getUserDocuments(user.id, page, pageSize);
+  }
+
+  /**
+   * Searches documents with query, filtering, sorting, and pagination
+   * GET /api/documents/search?q=query&scanMode=document&sortBy=date&order=desc&page=0&pageSize=20
+   */
+  @Get('search')
+  async searchDocuments(
+    @CurrentUser() user: { id: string },
+    @Query() searchDto: SearchDocumentsDto,
+  ) {
+    this.logger.log(
+      `Searching documents for user ${user.id}`,
+      {
+        query: searchDto.q,
+        scanMode: searchDto.scanMode,
+        sortBy: searchDto.sortBy,
+        order: searchDto.order,
+        page: searchDto.page,
+        pageSize: searchDto.pageSize,
+      },
+    );
+    return this.documentsService.searchDocuments(user.id, searchDto);
   }
 
   /**

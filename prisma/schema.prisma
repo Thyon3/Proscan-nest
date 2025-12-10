@@ -54,5 +54,10 @@ model Document {
   @@index([createdAt])
   @@index([userId, isDeleted])
   @@index([deletedAt])
+  // Search and filtering indexes
+  @@index([userId, isDeleted, createdAt])
+  @@index([userId, isDeleted, scanMode])
+  @@index([userId, isDeleted, title])
+  @@index([userId, isDeleted, pageCount])
   @@map("documents")
 }
