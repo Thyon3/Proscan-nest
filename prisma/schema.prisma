@@ -40,6 +40,8 @@ model Document {
   tags         Json?     @default("[]")
   metadata     Json?     @default("{}")
   textContent  String?
+  deletedAt    DateTime? @map("deleted_at")
+  isDeleted    Boolean   @default(false) @map("is_deleted")
 
   // THESE LINES ARE MANDATORY — DO NOT REMOVE
   createdAt    DateTime  @default(now())     @map("created_at")
@@ -50,5 +52,7 @@ model Document {
   @@schema("public")
   @@index([userId])
   @@index([createdAt])
+  @@index([userId, isDeleted])
+  @@index([deletedAt])
   @@map("documents")
 }

@@ -21,10 +21,12 @@ export class UpdateDocumentDto {
 
   @IsOptional()
   @IsUrl()
+  @MaxLength(2048) // Reasonable limit for URLs
   fileUrl?: string;
 
   @IsOptional()
   @IsUrl()
+  @MaxLength(2048) // Reasonable limit for URLs
   thumbnailUrl?: string;
 
   @IsOptional()

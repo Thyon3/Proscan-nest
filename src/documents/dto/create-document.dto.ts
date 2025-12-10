@@ -28,6 +28,7 @@ export class CreateDocumentDto {
 
   @IsOptional()
   @IsUrl()
+  @MaxLength(2048) // Reasonable limit for URLs
   thumbnailUrl?: string;
 
   @IsEnum(['pdf', 'docx'])

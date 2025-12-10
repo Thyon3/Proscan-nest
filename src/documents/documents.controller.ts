@@ -13,20 +13,23 @@ import {
   Logger,
   ParseIntPipe,
   DefaultValuePipe,
+  Req,
 } from '@nestjs/common';
+import { Request } from 'express';
 import { DocumentsService } from './documents.service';
 import { CreateDocumentDto } from './dto/create-document.dto';
 import { UpdateDocumentDto } from './dto/update-document.dto';
 import { SyncDocumentsDto } from './dto/sync-documents.dto';
 import { SupabaseAuthGuard } from '../auth/guards/supabase-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { ThrottlerGuard, Throttle } from '@nestjs/throttler';
 
 /**
  * Documents Controller - Handles document HTTP requests
  * All endpoints require Supabase JWT authentication
  */
 @Controller('documents')
-@UseGuards(SupabaseAuthGuard)
+@UseGuards(SupabaseAuthGuard, ThrottlerGuard)
 export class DocumentsController {
   private readonly logger = new Logger(DocumentsController.name);
 
@@ -41,6 +44,7 @@ export class DocumentsController {
   async createDocument(
     @CurrentUser() user: { id: string },
     @Body() createDto: CreateDocumentDto,
+    @Req() req: Request,
   ) {
     this.logger.log(
       `📝 Creating document ${createDto.id} for user ${user.id}`,
@@ -57,7 +61,16 @@ export class DocumentsController {
       metadataCount: createDto.metadata ? Object.keys(createDto.metadata).length : 0,
       fileUrl: createDto.fileUrl.substring(0, 50) + '...',
     });
-    return this.documentsService.createDocument(user.id, createDto);
+
+    const ipAddress = req.ip || req.headers['x-forwarded-for'] || req.socket.remoteAddress;
+    const userAgent = req.headers['user-agent'];
+
+    return this.documentsService.createDocument(
+      user.id,
+      createDto,
+      ipAddress as string,
+      userAgent,
+    );
   }
 
   /**
@@ -65,13 +78,25 @@ export class DocumentsController {
    * PUT /api/documents/:id
    */
   @Put(':id')
+  @Throttle({ default: { limit: 20, ttl: 60000 } }) // 20 updates per minute
   async updateDocument(
     @CurrentUser() user: { id: string },
     @Param('id') documentId: string,
     @Body() updateDto: UpdateDocumentDto,
+    @Req() req: Request,
   ) {
     this.logger.log(`Updating document ${documentId} for user ${user.id}`);
-    return this.documentsService.updateDocument(user.id, documentId, updateDto);
+
+    const ipAddress = req.ip || req.headers['x-forwarded-for'] || req.socket.remoteAddress;
+    const userAgent = req.headers['user-agent'];
+
+    return this.documentsService.updateDocument(
+      user.id,
+      documentId,
+      updateDto,
+      ipAddress as string,
+      userAgent,
+    );
   }
 
   /**
@@ -119,16 +144,47 @@ export class DocumentsController {
 
   /**
    * Deletes a document
-   * DELETE /api/documents/:id
+   * DELETE /api/documents/:id?hardDelete=false
+   * 
+   * Query parameters:
+   * - hardDelete: If true, permanently deletes. If false (default), soft deletes.
    */
   @Delete(':id')
-  @HttpCode(HttpStatus.NO_CONTENT)
+  @Throttle({ default: { limit: 5, ttl: 60000 } }) // 5 deletes per minute
   async deleteDocument(
     @CurrentUser() user: { id: string },
     @Param('id') documentId: string,
+    @Query('hardDelete') hardDelete?: string,
+    @Req() req: Request,
   ) {
-    this.logger.log(`Deleting document ${documentId} for user ${user.id}`);
-    await this.documentsService.deleteDocument(user.id, documentId);
+    const isHardDelete = hardDelete === 'true' || hardDelete === '1';
+    
+    this.logger.log(
+      `${isHardDelete ? 'Hard deleting' : 'Soft deleting'} document ${documentId} for user ${user.id}`,
+    );
+
+    const ipAddress = req.ip || req.headers['x-forwarded-for'] || req.socket.remoteAddress;
+    const userAgent = req.headers['user-agent'];
+    
+    const result = await this.documentsService.deleteDocument(
+      user.id,
+      documentId,
+      isHardDelete,
+      ipAddress as string,
+      userAgent,
+    );
+
+    if (isHardDelete) {
+      // Hard delete returns 204 No Content
+      return;
+    } else {
+      // Soft delete returns 200 with message
+      return {
+        message:
+          'Document soft deleted. It will be permanently deleted after the retention period.',
+        deletedAt: result.deletedAt,
+      };
+    }
   }
 }
 

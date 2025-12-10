@@ -11,6 +11,9 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreateDocumentDto } from './dto/create-document.dto';
 import { UpdateDocumentDto } from './dto/update-document.dto';
 import { Prisma } from '@prisma/client';
+import { StorageCleanupService } from '../storage/storage-cleanup.service';
+import { AuditLogService } from '../audit/audit-log.service';
+import { PathValidator } from '../common/utils/path-validator.util';
 
 /**
  * Documents Service - Handles document CRUD operations
@@ -25,6 +28,8 @@ export class DocumentsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService,
+    private readonly storageCleanupService: StorageCleanupService,
+    private readonly auditLogService: AuditLogService,
   ) {
     const supabaseUrl = this.configService.get<string>('SUPABASE_URL');
     const supabaseAnonKey = this.configService.get<string>('SUPABASE_ANON_KEY');
@@ -123,6 +128,16 @@ export class DocumentsService {
         fileUrl: document.fileUrl,
         thumbnailUrl: document.thumbnailUrl,
       });
+
+      // Log audit event
+      await this.auditLogService.logCreate({
+        documentId: document.id,
+        userId,
+        newData: document as any,
+        ipAddress,
+        userAgent,
+      });
+
       return document;
     } catch (error) {
       if (
@@ -146,12 +161,16 @@ export class DocumentsService {
    * @param userId - User UUID
    * @param documentId - Document UUID
    * @param data - Update data
+   * @param ipAddress - Optional IP address for audit logging
+   * @param userAgent - Optional user agent for audit logging
    * @returns Updated document
    */
   async updateDocument(
     userId: string,
     documentId: string,
     data: UpdateDocumentDto,
+    ipAddress?: string,
+    userAgent?: string,
   ) {
     try {
       this.logger.log(`Updating document ${documentId} for user ${userId}`);
@@ -171,6 +190,55 @@ export class DocumentsService {
           `Document ${documentId} does not belong to user ${userId}`,
         );
         throw new NotFoundException('Document not found');
+      }
+
+      // If fileUrl is being updated, delete old file from storage
+      if (data.fileUrl && existing.fileUrl !== data.fileUrl) {
+        this.logger.log(
+          `File URL changed for document ${documentId}, deleting old file from storage: ${existing.fileUrl}`,
+        );
+        try {
+          await this.deleteFromSupabaseStorage(existing, userId);
+          this.logger.log(
+            `Successfully deleted old file from storage for document ${documentId}`,
+          );
+        } catch (error) {
+          this.logger.warn(
+            `Failed to delete old file from storage (continuing with update): ${error.message}`,
+            { error: error.message, documentId, oldFileUrl: existing.fileUrl },
+          );
+          // Continue with update - old file will be orphaned but update succeeds
+          // This will be cleaned up by the background cleanup job
+        }
+      }
+
+      // If thumbnailUrl is being updated, delete old thumbnail from storage
+      if (
+        data.thumbnailUrl !== undefined &&
+        existing.thumbnailUrl &&
+        existing.thumbnailUrl !== data.thumbnailUrl
+      ) {
+        this.logger.log(
+          `Thumbnail URL changed for document ${documentId}, deleting old thumbnail from storage`,
+        );
+        try {
+          // Delete only the thumbnail (not the main file)
+          const thumbPath = this.extractStoragePath(existing.thumbnailUrl);
+          if (thumbPath && this.supabase) {
+            await this.supabase.storage
+              .from(this.storageBucket)
+              .remove([thumbPath]);
+            this.logger.log(
+              `Successfully deleted old thumbnail from storage for document ${documentId}`,
+            );
+          }
+        } catch (error) {
+          this.logger.warn(
+            `Failed to delete old thumbnail from storage (continuing with update): ${error.message}`,
+            { error: error.message, documentId },
+          );
+          // Continue with update
+        }
       }
 
       // Build update data (only include provided fields)
@@ -231,15 +299,21 @@ export class DocumentsService {
       const skip = page * pageSize;
       const take = pageSize;
 
+      // Filter out soft-deleted documents
+      const where = {
+        userId,
+        isDeleted: false,
+      };
+
       const [documents, total] = await Promise.all([
         this.prisma.document.findMany({
-          where: { userId },
+          where,
           orderBy: { createdAt: 'desc' },
           skip,
           take,
         }),
         this.prisma.document.count({
-          where: { userId },
+          where,
         }),
       ]);
 
@@ -273,6 +347,7 @@ export class DocumentsService {
     try {
       const where: Prisma.DocumentWhereInput = {
         userId,
+        isDeleted: false, // Exclude soft-deleted documents
       };
 
       if (since) {
@@ -317,6 +392,7 @@ export class DocumentsService {
         where: {
           id: documentId,
           userId,
+          isDeleted: false, // Exclude soft-deleted documents
         },
       });
 
@@ -343,16 +419,125 @@ export class DocumentsService {
 
   /**
    * Deletes a document from both Supabase Storage and PostgreSQL
+   * Uses transaction to ensure data consistency
+   * Supports soft delete (default) and hard delete
    *
    * @param userId - User UUID
    * @param documentId - Document UUID
+   * @param hardDelete - If true, permanently deletes. If false (default), soft deletes.
+   * @param ipAddress - Optional IP address for audit logging
+   * @param userAgent - Optional user agent for audit logging
    */
-  async deleteDocument(userId: string, documentId: string) {
+  async deleteDocument(
+    userId: string,
+    documentId: string,
+    hardDelete: boolean = false,
+    ipAddress?: string,
+    userAgent?: string,
+  ) {
     try {
       this.logger.log(`Deleting document ${documentId} for user ${userId}`);
 
-      // Verify document exists and belongs to user
-      const existing = await this.prisma.document.findFirst({
+      if (hardDelete) {
+        // Hard delete: permanently remove from storage and database
+        return this.hardDeleteDocument(userId, documentId, ipAddress, userAgent);
+      } else {
+        // Soft delete: mark as deleted, schedule background cleanup after retention period
+        return this.softDeleteDocument(userId, documentId, ipAddress, userAgent);
+      }
+    } catch (error) {
+      if (error instanceof NotFoundException) {
+        throw error;
+      }
+
+      this.logger.error(
+        `Failed to delete document ${documentId}: ${error.message}`,
+        error.stack,
+        { documentId, userId },
+      );
+      throw error;
+    }
+  }
+
+  /**
+   * Soft deletes a document (marks as deleted, schedules permanent deletion)
+   */
+  private async softDeleteDocument(
+    userId: string,
+    documentId: string,
+    ipAddress?: string,
+    userAgent?: string,
+  ) {
+    const result = await this.prisma.$transaction(async (tx) => {
+      // 1. Verify document exists and belongs to user
+      const existing = await tx.document.findFirst({
+        where: {
+          id: documentId,
+          userId,
+          isDeleted: false, // Don't soft delete already soft-deleted documents
+        },
+      });
+
+      if (!existing) {
+        this.logger.warn(
+          `Document ${documentId} not found for user ${userId} or already deleted`,
+        );
+        throw new NotFoundException('Document not found');
+      }
+
+      // 2. Soft delete: mark as deleted with timestamp
+      const deletedDocument = await tx.document.update({
+        where: { id: documentId },
+        data: {
+          isDeleted: true,
+          deletedAt: new Date(),
+        },
+      });
+
+      this.logger.log(
+        `✅ Document ${documentId} soft deleted (will be permanently deleted after retention period)`,
+        { documentId, userId, deletedAt: deletedDocument.deletedAt },
+      );
+
+      // Log audit event (async, don't await to avoid blocking)
+      this.auditLogService
+        .logDelete(documentId, userId, 'SOFT_DELETE', existing as any, ipAddress, userAgent)
+        .catch((error) => {
+          this.logger.warn(
+            `Failed to log audit event for soft delete: ${error.message}`,
+          );
+        });
+
+      // 3. Schedule background job for permanent deletion after retention period
+      // This will be handled by the documents cleanup processor
+      const retentionDays = this.configService.get<number>(
+        'SOFT_DELETE_RETENTION_DAYS',
+        7,
+      );
+      const deleteAt = new Date();
+      deleteAt.setDate(deleteAt.getDate() + retentionDays);
+
+      // Note: The actual scheduling will be done by a scheduled job that runs daily
+      // and checks for documents past their retention period
+
+      return { softDeleted: true, deletedAt: deletedDocument.deletedAt };
+    });
+
+    return result;
+  }
+
+  /**
+   * Hard deletes a document (permanently removes from storage and database)
+   */
+  private async hardDeleteDocument(
+    userId: string,
+    documentId: string,
+    ipAddress?: string,
+    userAgent?: string,
+  ) {
+    const result = await this.prisma.$transaction(async (tx) => {
+      // 1. Verify document exists and belongs to user (check both deleted and non-deleted)
+      const existing = await tx.document.findFirst({
         where: {
           id: documentId,
           userId,
@@ -366,17 +551,51 @@ export class DocumentsService {
         throw new NotFoundException('Document not found');
       }
 
-      // 1. Delete files from Supabase Storage
-      await this.deleteFromSupabaseStorage(existing, userId);
+      // 2. Attempt to delete files from Supabase Storage (outside transaction)
+      // Storage operations cannot be part of database transaction
+      let storageDeleted = false;
+      try {
+        await this.deleteFromSupabaseStorage(existing, userId);
+        storageDeleted = true;
+        this.logger.log(
+          `Successfully deleted files from storage for document ${documentId}`,
+        );
+      } catch (error) {
+        this.logger.error(
+          `Storage deletion failed for document ${documentId}: ${error.message}. Will retry in background.`,
+          error.stack,
+          { documentId, userId },
+        );
+        // Queue for background cleanup - don't fail the transaction
+        await this.storageCleanupService.queueCleanup(
+          documentId,
+          existing,
+          userId,
+        );
+      }
 
-      // 2. Delete from PostgreSQL database
-      await this.prisma.document.delete({
+      // 3. Permanently delete from PostgreSQL database (inside transaction)
+      await tx.document.delete({
         where: { id: documentId },
       });
 
       this.logger.log(
-        `✅ Document ${documentId} deleted successfully from both Storage and PostgreSQL`,
+        `✅ Document ${documentId} permanently deleted from database${storageDeleted ? ' and storage' : ' (storage cleanup queued)'}`,
       );
+
+      // Log audit event (async, don't await to avoid blocking)
+      this.auditLogService
+        .logDelete(documentId, userId, 'HARD_DELETE', existing as any, ipAddress, userAgent)
+        .catch((error) => {
+          this.logger.warn(
+            `Failed to log audit event for hard delete: ${error.message}`,
+          );
+        });
+
+      return { storageDeleted, hardDeleted: true };
+    });
+
+    return result;
     } catch (error) {
       if (error instanceof NotFoundException) {
         throw error;
@@ -385,6 +604,7 @@ export class DocumentsService {
       this.logger.error(
         `Failed to delete document ${documentId}: ${error.message}`,
         error.stack,
+        { documentId, userId },
       );
       throw error;
     }
@@ -418,12 +638,32 @@ export class DocumentsService {
       if (document.fileUrl) {
         const filePath = this.extractStoragePath(document.fileUrl);
         if (filePath) {
-          filesToDelete.push(filePath);
+          // Validate path before adding
+          if (PathValidator.isValidStoragePath(filePath, userId)) {
+            filesToDelete.push(filePath);
+          } else {
+            this.logger.warn(
+              `Invalid storage path detected: ${filePath}. Skipping deletion.`,
+              { documentId: document.id, userId },
+            );
+            // Fallback: construct path from userId and documentId
+            const fallbackPath = `${userId}/${document.id}.pdf`;
+            if (PathValidator.isValidStoragePath(fallbackPath, userId)) {
+              filesToDelete.push(fallbackPath);
+            }
+          }
         } else {
           // Fallback: construct path from userId and documentId
           // Try common formats
-          filesToDelete.push(`${userId}/${document.id}.pdf`);
-          filesToDelete.push(`${userId}/${document.id}.docx`);
+          const fallbackPaths = [
+            `${userId}/${document.id}.pdf`,
+            `${userId}/${document.id}.docx`,
+          ];
+          for (const fallbackPath of fallbackPaths) {
+            if (PathValidator.isValidStoragePath(fallbackPath, userId)) {
+              filesToDelete.push(fallbackPath);
+            }
+          }
         }
       }
 
@@ -431,10 +671,26 @@ export class DocumentsService {
       if (document.thumbnailUrl) {
         const thumbPath = this.extractStoragePath(document.thumbnailUrl);
         if (thumbPath) {
-          filesToDelete.push(thumbPath);
+          // Validate path before adding
+          if (PathValidator.isValidStoragePath(thumbPath, userId)) {
+            filesToDelete.push(thumbPath);
+          } else {
+            this.logger.warn(
+              `Invalid thumbnail path detected: ${thumbPath}. Skipping deletion.`,
+              { documentId: document.id, userId },
+            );
+            // Fallback: construct thumbnail path
+            const fallbackPath = `${userId}/${document.id}_thumb.jpg`;
+            if (PathValidator.isValidStoragePath(fallbackPath, userId)) {
+              filesToDelete.push(fallbackPath);
+            }
+          }
         } else {
           // Fallback: construct thumbnail path
-          filesToDelete.push(`${userId}/${document.id}_thumb.jpg`);
+          const fallbackPath = `${userId}/${document.id}_thumb.jpg`;
+          if (PathValidator.isValidStoragePath(fallbackPath, userId)) {
+            filesToDelete.push(fallbackPath);
+          }
         }
       }
 

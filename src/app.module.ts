@@ -1,11 +1,15 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { ScheduleModule } from '@nestjs/schedule';
+import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
+import { APP_GUARD } from '@nestjs/core';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { PrismaModule } from './prisma/prisma.module';
 import { UsersModule } from './users/users.module';
 import { DocumentsModule } from './documents/documents.module';
 import { ProfilesModule } from './profiles/profiles.module';
+import { StorageModule } from './storage/storage.module';
 
 @Module({
   imports: [
@@ -14,12 +18,29 @@ import { ProfilesModule } from './profiles/profiles.module';
       envFilePath: '.env',
       cache: true,
     }),
+    ScheduleModule.forRoot(),
+    ThrottlerModule.forRootAsync({
+      imports: [ConfigModule],
+      useFactory: (configService: ConfigService) => ({
+        ttl: configService.get<number>('RATE_LIMIT_TTL', 60), // 1 minute
+        limit: configService.get<number>('RATE_LIMIT_DEFAULT', 10), // 10 requests per minute (default)
+      }),
+      inject: [ConfigService],
+    }),
     PrismaModule,
     UsersModule,
     DocumentsModule,
     ProfilesModule,
+    StorageModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [
+    AppService,
+    // Apply throttler guard globally (can be overridden per route)
+    {
+      provide: APP_GUARD,
+      useClass: ThrottlerGuard,
+    },
+  ],
 })
 export class AppModule {}
