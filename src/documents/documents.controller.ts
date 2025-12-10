@@ -26,6 +26,7 @@ import { SearchSuggestionsDto } from './dto/search-suggestions.dto';
 import { SupabaseAuthGuard } from '../auth/guards/supabase-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { ThrottlerGuard, Throttle } from '@nestjs/throttler';
+import { RequestSignatureGuard } from '../common/guards/request-signature.guard';
 
 /**
  * Documents Controller - Handles document HTTP requests
@@ -85,14 +86,17 @@ export class DocumentsController {
   /**
    * Updates an existing document
    * PUT /api/documents/:id
+   * Requires request signature for security
    */
   @Put(':id')
+  @UseGuards(RequestSignatureGuard)
   @Throttle({ default: { limit: 20, ttl: 60000 } }) // 20 updates per minute
   @ApiOperation({ summary: 'Update an existing document' })
   @ApiParam({ name: 'id', description: 'Document UUID' })
   @ApiResponse({ status: 200, description: 'Document updated successfully' })
   @ApiResponse({ status: 404, description: 'Document not found' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 400, description: 'Invalid request signature' })
   async updateDocument(
     @CurrentUser() user: { id: string },
     @Param('id') documentId: string,
@@ -222,8 +226,10 @@ export class DocumentsController {
    * 
    * Query parameters:
    * - hardDelete: If true, permanently deletes. If false (default), soft deletes.
+   * Requires request signature for security
    */
   @Delete(':id')
+  @UseGuards(RequestSignatureGuard)
   @Throttle({ default: { limit: 5, ttl: 60000 } }) // 5 deletes per minute
   @ApiOperation({ summary: 'Delete a document (soft or hard delete)' })
   @ApiParam({ name: 'id', description: 'Document UUID' })
@@ -231,6 +237,7 @@ export class DocumentsController {
   @ApiResponse({ status: 200, description: 'Document deleted successfully' })
   @ApiResponse({ status: 404, description: 'Document not found' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 400, description: 'Invalid request signature' })
   async deleteDocument(
     @CurrentUser() user: { id: string },
     @Param('id') documentId: string,

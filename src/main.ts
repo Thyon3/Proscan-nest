@@ -27,7 +27,7 @@ async function bootstrap() {
     origin: process.env.ALLOWED_ORIGINS?.split(',') || '*',
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Supabase-Signature'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Supabase-Signature', 'X-Request-Signature', 'X-Request-Timestamp'],
   });
 
   // Global validation pipe for DTOs
