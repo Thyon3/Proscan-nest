@@ -107,21 +107,30 @@ export class DocumentsService {
         throw new NotFoundException(`User with ID ${userId} not found`);
       }
 
+      // Sanitize inputs before database operations
+      const { InputSanitizer } = await import('../common/utils/input-sanitizer.util');
+      const sanitizedTitle = InputSanitizer.sanitizeString(data.title);
+      const sanitizedTextContent = data.textContent
+        ? InputSanitizer.sanitizeString(data.textContent, true) // Allow newlines for text content
+        : null;
+      const sanitizedTags = InputSanitizer.sanitizeStringArray(data.tags);
+      const sanitizedMetadata = InputSanitizer.sanitizeObject(data.metadata);
+
       // Create document with all metadata fields
       const document = await this.prisma.document.create({
         data: {
           id: data.id,
           userId,
-          title: data.title,
+          title: sanitizedTitle,
           fileUrl: data.fileUrl,
           thumbnailUrl: data.thumbnailUrl || null,
           format: data.format,
           pageCount: data.pageCount,
           scanMode: data.scanMode,
           colorProfile: data.colorProfile || 'color',
-          textContent: data.textContent || null,
-          tags: (data.tags || []) as Prisma.InputJsonValue,
-          metadata: (data.metadata || {}) as Prisma.InputJsonValue,
+          textContent: sanitizedTextContent,
+          tags: sanitizedTags as Prisma.InputJsonValue,
+          metadata: sanitizedMetadata as Prisma.InputJsonValue,
         },
       });
 
@@ -256,12 +265,25 @@ export class DocumentsService {
         }
       }
 
+      // Validate file URL if provided
+      if (data.fileUrl !== undefined) {
+        const { FileValidator } = await import('../common/utils/file-validator.util');
+        FileValidator.validateFileUrl(
+          data.fileUrl,
+          data.format || existing.format,
+        );
+      }
+
+      // Sanitize inputs before database operations
+      const { InputSanitizer } = await import('../common/utils/input-sanitizer.util');
+
       // Build update data (only include provided fields)
       const updateData: Prisma.DocumentUpdateInput = {
         updatedAt: new Date(),
       };
 
-      if (data.title !== undefined) updateData.title = data.title;
+      if (data.title !== undefined)
+        updateData.title = InputSanitizer.sanitizeString(data.title);
       if (data.fileUrl !== undefined) updateData.fileUrl = data.fileUrl;
       if (data.thumbnailUrl !== undefined)
         updateData.thumbnailUrl = data.thumbnailUrl || null;
@@ -271,11 +293,17 @@ export class DocumentsService {
       if (data.colorProfile !== undefined)
         updateData.colorProfile = data.colorProfile;
       if (data.textContent !== undefined)
-        updateData.textContent = data.textContent || null;
+        updateData.textContent = data.textContent
+          ? InputSanitizer.sanitizeString(data.textContent, true) // Allow newlines
+          : null;
       if (data.tags !== undefined)
-        updateData.tags = data.tags as Prisma.InputJsonValue;
+        updateData.tags = InputSanitizer.sanitizeStringArray(
+          data.tags,
+        ) as Prisma.InputJsonValue;
       if (data.metadata !== undefined)
-        updateData.metadata = data.metadata as Prisma.InputJsonValue;
+        updateData.metadata = InputSanitizer.sanitizeObject(
+          data.metadata,
+        ) as Prisma.InputJsonValue;
 
       const document = await this.prisma.document.update({
         where: { id: documentId },

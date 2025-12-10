@@ -102,9 +102,14 @@ export class ProfilesService {
         updatedAt: new Date(),
       };
 
+      // Sanitize inputs before database operations
+      const { InputSanitizer } = await import('../common/utils/input-sanitizer.util');
+
       if (updateDto.fullName !== undefined) {
         // Allow null to clear full name
-        updateData.fullName = updateDto.fullName || null;
+        updateData.fullName = updateDto.fullName
+          ? InputSanitizer.sanitizeString(updateDto.fullName)
+          : null;
       }
 
       if (updateDto.avatarUrl !== undefined) {
