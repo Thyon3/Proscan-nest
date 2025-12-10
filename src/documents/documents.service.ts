@@ -11,6 +11,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreateDocumentDto } from './dto/create-document.dto';
 import { UpdateDocumentDto } from './dto/update-document.dto';
 import { SearchDocumentsDto } from './dto/search-documents.dto';
+import { SearchSuggestionsDto } from './dto/search-suggestions.dto';
 import { Prisma } from '@prisma/client';
 import { StorageCleanupService } from '../storage/storage-cleanup.service';
 import { AuditLogService } from '../audit/audit-log.service';
@@ -360,8 +361,63 @@ export class DocumentsService {
         isDeleted: false, // Always exclude soft-deleted documents
       };
 
-      // Add search query filter (searches title, textContent, and tags)
+      // Add full-text search query filter using PostgreSQL tsvector
+      let fullTextSearchIds: string[] = [];
       if (searchDto.q && searchDto.q.trim().length > 0) {
+        const query = searchDto.q.trim();
+        // Use PostgreSQL full-text search for better performance and relevance
+        try {
+          // Convert query to tsquery format (handles multiple words)
+          const tsQuery = query
+            .split(/\s+/)
+            .filter((word) => word.length > 0)
+            .map((word) => word.replace(/[^\w]/g, ''))
+            .filter((word) => word.length > 0)
+            .join(' & ');
+
+          if (tsQuery.length > 0) {
+            // Use raw query for full-text search
+            const fullTextResults = await this.prisma.$queryRaw<
+              Array<{ id: string; rank: number }>
+            >`
+              SELECT 
+                id,
+                ts_rank(search_vector, plainto_tsquery('english', ${tsQuery})) as rank
+              FROM documents
+              WHERE 
+                "userId" = ${userId}::uuid
+                AND "isDeleted" = false
+                AND search_vector @@ plainto_tsquery('english', ${tsQuery})
+              ORDER BY rank DESC
+              LIMIT 1000
+            `;
+
+            fullTextSearchIds = fullTextResults.map((r) => r.id);
+            this.logger.debug('Full-text search results', {
+              query,
+              tsQuery,
+              resultCount: fullTextSearchIds.length,
+            });
+          }
+        } catch (error) {
+          this.logger.warn(
+            'Full-text search failed, falling back to simple search',
+            error,
+          );
+          // Fallback to simple search if full-text search fails
+          where.OR = [
+            { title: { contains: query, mode: 'insensitive' } },
+            { textContent: { contains: query, mode: 'insensitive' } },
+            { tags: { path: '$[*]', string_contains: query } },
+          ];
+        }
+      }
+
+      // If full-text search found results, filter by those IDs
+      if (fullTextSearchIds.length > 0) {
+        where.id = { in: fullTextSearchIds };
+      } else if (searchDto.q && searchDto.q.trim().length > 0 && !where.OR) {
+        // Fallback to simple search if full-text search didn't run
         const query = searchDto.q.trim();
         where.OR = [
           { title: { contains: query, mode: 'insensitive' } },
@@ -423,17 +479,40 @@ export class DocumentsService {
       }
 
       // Execute query with pagination
-      const [documents, total] = await Promise.all([
-        this.prisma.document.findMany({
-          where,
-          orderBy,
-          skip,
-          take,
-        }),
-        this.prisma.document.count({
-          where,
-        }),
-      ]);
+      // If full-text search was used, maintain relevance order
+      let documents;
+      let total;
+
+      if (fullTextSearchIds.length > 0) {
+        // Maintain full-text search relevance order
+        const orderedIds = fullTextSearchIds.slice(skip, skip + take);
+        const allDocuments = await this.prisma.document.findMany({
+          where: {
+            ...where,
+            id: { in: fullTextSearchIds },
+          },
+        });
+
+        // Reorder documents to match full-text search relevance
+        const documentMap = new Map(allDocuments.map((d) => [d.id, d]));
+        documents = orderedIds
+          .map((id) => documentMap.get(id))
+          .filter((d): d is NonNullable<typeof d> => d !== undefined);
+
+        total = fullTextSearchIds.length;
+      } else {
+        [documents, total] = await Promise.all([
+          this.prisma.document.findMany({
+            where,
+            orderBy,
+            skip,
+            take,
+          }),
+          this.prisma.document.count({
+            where,
+          }),
+        ]);
+      }
 
       this.logger.debug('Search documents query', {
         userId,
@@ -464,6 +543,108 @@ export class DocumentsService {
         { searchDto },
       );
       throw error;
+    }
+  }
+
+  /**
+   * Gets search suggestions/autocomplete based on query
+   *
+   * @param userId - User UUID
+   * @param suggestionsDto - Suggestions parameters
+   * @returns Array of search suggestions
+   */
+  async getSearchSuggestions(
+    userId: string,
+    suggestionsDto: SearchSuggestionsDto,
+  ) {
+    try {
+      const query = suggestionsDto.q.trim().toLowerCase();
+      const limit = suggestionsDto.limit ?? 10;
+
+      if (query.length < 1) {
+        return [];
+      }
+
+      // Get suggestions from document titles, tags, and scan modes
+      const suggestions = new Set<string>();
+
+      // Search in titles (most relevant)
+      const titleMatches = await this.prisma.document.findMany({
+        where: {
+          userId,
+          isDeleted: false,
+          title: {
+            contains: query,
+            mode: 'insensitive',
+          },
+        },
+        select: {
+          title: true,
+        },
+        take: limit * 2, // Get more to filter unique
+        orderBy: {
+          createdAt: 'desc',
+        },
+      });
+
+      // Extract unique title words/phrases that match
+      titleMatches.forEach((doc) => {
+        const words = doc.title.toLowerCase().split(/\s+/);
+        words.forEach((word) => {
+          if (word.startsWith(query) && word.length > query.length) {
+            suggestions.add(word);
+          }
+        });
+        // Also add full title if it contains query
+        if (doc.title.toLowerCase().includes(query)) {
+          suggestions.add(doc.title);
+        }
+      });
+
+      // Search in tags
+      const tagMatches = await this.prisma.$queryRaw<Array<{ tag: string }>>`
+        SELECT DISTINCT tag.value::text as tag
+        FROM documents,
+        jsonb_array_elements_text(tags) as tag
+        WHERE 
+          "userId" = ${userId}::uuid
+          AND "isDeleted" = false
+          AND LOWER(tag.value::text) LIKE ${`%${query}%`}
+        LIMIT ${limit}
+      `;
+
+      tagMatches.forEach((match) => {
+        if (match.tag.toLowerCase().startsWith(query)) {
+          suggestions.add(match.tag);
+        }
+      });
+
+      // Convert to array, sort by relevance (exact matches first, then length)
+      const suggestionsArray = Array.from(suggestions)
+        .filter((s) => s.length >= query.length)
+        .sort((a, b) => {
+          const aStarts = a.toLowerCase().startsWith(query) ? 0 : 1;
+          const bStarts = b.toLowerCase().startsWith(query) ? 0 : 1;
+          if (aStarts !== bStarts) return aStarts - bStarts;
+          return a.length - b.length;
+        })
+        .slice(0, limit);
+
+      this.logger.debug('Search suggestions generated', {
+        userId,
+        query,
+        suggestionsCount: suggestionsArray.length,
+      });
+
+      return suggestionsArray;
+    } catch (error) {
+      this.logger.error(
+        `Failed to get search suggestions for user ${userId}: ${error.message}`,
+        error.stack,
+        { query: suggestionsDto.q },
+      );
+      // Return empty array on error (non-blocking)
+      return [];
     }
   }
 

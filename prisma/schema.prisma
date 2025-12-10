@@ -40,6 +40,7 @@ model Document {
   tags         Json?     @default("[]")
   metadata     Json?     @default("{}")
   textContent  String?
+  searchVector Unsupported("tsvector")? @map("search_vector") // Full-text search vector
   deletedAt    DateTime? @map("deleted_at")
   isDeleted    Boolean   @default(false) @map("is_deleted")
 

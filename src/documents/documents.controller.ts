@@ -21,6 +21,7 @@ import { CreateDocumentDto } from './dto/create-document.dto';
 import { UpdateDocumentDto } from './dto/update-document.dto';
 import { SyncDocumentsDto } from './dto/sync-documents.dto';
 import { SearchDocumentsDto } from './dto/search-documents.dto';
+import { SearchSuggestionsDto } from './dto/search-suggestions.dto';
 import { SupabaseAuthGuard } from '../auth/guards/supabase-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { ThrottlerGuard, Throttle } from '@nestjs/throttler';
@@ -136,6 +137,22 @@ export class DocumentsController {
       },
     );
     return this.documentsService.searchDocuments(user.id, searchDto);
+  }
+
+  /**
+   * Gets search suggestions/autocomplete
+   * GET /api/documents/search/suggestions?q=query&limit=10
+   */
+  @Get('search/suggestions')
+  async getSearchSuggestions(
+    @CurrentUser() user: { id: string },
+    @Query() suggestionsDto: SearchSuggestionsDto,
+  ) {
+    this.logger.debug(
+      `Getting search suggestions for user ${user.id}`,
+      { query: suggestionsDto.q },
+    );
+    return this.documentsService.getSearchSuggestions(user.id, suggestionsDto);
   }
 
   /**
