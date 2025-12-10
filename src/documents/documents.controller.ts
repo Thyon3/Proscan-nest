@@ -15,6 +15,7 @@ import {
   DefaultValuePipe,
   Req,
 } from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiParam, ApiQuery } from '@nestjs/swagger';
 import { Request } from 'express';
 import { DocumentsService } from './documents.service';
 import { CreateDocumentDto } from './dto/create-document.dto';
@@ -30,6 +31,8 @@ import { ThrottlerGuard, Throttle } from '@nestjs/throttler';
  * Documents Controller - Handles document HTTP requests
  * All endpoints require Supabase JWT authentication
  */
+@ApiTags('documents')
+@ApiBearerAuth('JWT-auth')
 @Controller('documents')
 @UseGuards(SupabaseAuthGuard, ThrottlerGuard)
 export class DocumentsController {
@@ -43,6 +46,10 @@ export class DocumentsController {
    */
   @Post()
   @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Create a new document' })
+  @ApiResponse({ status: 201, description: 'Document created successfully' })
+  @ApiResponse({ status: 400, description: 'Invalid input data' })
+  @ApiResponse({ status: 401, description: 'Unauthorized - Invalid or missing JWT token' })
   async createDocument(
     @CurrentUser() user: { id: string },
     @Body() createDto: CreateDocumentDto,

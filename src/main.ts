@@ -42,11 +42,43 @@ async function bootstrap() {
     }),
   );
 
-  // Global prefix for all routes
-  app.setGlobalPrefix('api');
+          // Global prefix for all routes
+          app.setGlobalPrefix('api');
 
-  const port = process.env.PORT ?? 3000;
-  await app.listen(port);
+          // Swagger/OpenAPI documentation (only in non-production)
+          if (process.env.NODE_ENV !== 'production') {
+            try {
+              const { SwaggerModule, DocumentBuilder } = await import('@nestjs/swagger');
+              const config = new DocumentBuilder()
+                .setTitle('ThyScan API')
+                .setDescription('ThyScan Document Management API')
+                .setVersion('1.0')
+                .addBearerAuth(
+                  {
+                    type: 'http',
+                    scheme: 'bearer',
+                    bearerFormat: 'JWT',
+                    name: 'JWT',
+                    description: 'Enter Supabase JWT token',
+                    in: 'header',
+                  },
+                  'JWT-auth',
+                )
+                .addTag('documents', 'Document management operations')
+                .addTag('profiles', 'User profile operations')
+                .addTag('users', 'User management operations')
+                .addTag('audit-logs', 'Audit log operations (admin only)')
+                .build();
+              const document = SwaggerModule.createDocument(app, config);
+              SwaggerModule.setup('api/docs', app, document);
+              logger.log('📚 Swagger documentation available at http://localhost:3000/api/docs');
+            } catch (e) {
+              logger.warn('Swagger not available (package not installed). Install with: npm install @nestjs/swagger swagger-ui-express');
+            }
+          }
+
+          const port = process.env.PORT ?? 3000;
+          await app.listen(port);
 
   logger.log(`🚀 Application is running on: http://localhost:${port}`);
   logger.log(`📡 Webhook endpoint: http://localhost:${port}/api/users/webhooks/supabase-user`);
