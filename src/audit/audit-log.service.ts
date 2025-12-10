@@ -7,7 +7,10 @@ export type AuditAction =
   | 'UPDATE'
   | 'DELETE'
   | 'SOFT_DELETE'
-  | 'HARD_DELETE';
+  | 'HARD_DELETE'
+  | 'DOWNLOAD'
+  | 'UPLOAD'
+  | 'SEARCH';
 
 export interface AuditLogData {
   documentId: string;
@@ -186,6 +189,104 @@ export class AuditLogService {
     } catch (error) {
       this.logger.error(
         `Failed to get audit logs for user ${userId}: ${error.message}`,
+        error.stack,
+      );
+      throw error;
+    }
+  }
+
+  /**
+   * Logs a document download
+   */
+  async logDownload(
+    documentId: string,
+    userId: string,
+    ipAddress?: string,
+    userAgent?: string,
+  ): Promise<void> {
+    await this.log({
+      documentId,
+      userId,
+      action: 'DOWNLOAD',
+      ipAddress: ipAddress || 'unknown',
+      userAgent: userAgent || 'unknown',
+    });
+  }
+
+  /**
+   * Logs a document upload
+   */
+  async logUpload(
+    documentId: string,
+    userId: string,
+    fileSize?: number,
+    ipAddress?: string,
+    userAgent?: string,
+  ): Promise<void> {
+    await this.log({
+      documentId,
+      userId,
+      action: 'UPLOAD',
+      newData: fileSize ? { fileSize } : undefined,
+      ipAddress: ipAddress || 'unknown',
+      userAgent: userAgent || 'unknown',
+    });
+  }
+
+  /**
+   * Logs a search operation
+   */
+  async logSearch(
+    userId: string,
+    query?: string,
+    filters?: Record<string, any>,
+    resultCount?: number,
+    ipAddress?: string,
+    userAgent?: string,
+  ): Promise<void> {
+    // Use a special documentId for search operations
+    await this.log({
+      documentId: 'SEARCH_OPERATION',
+      userId,
+      action: 'SEARCH',
+      newData: {
+        query: query?.substring(0, 200), // Limit query length
+        filters,
+        resultCount,
+      },
+      ipAddress: ipAddress || 'unknown',
+      userAgent: userAgent || 'unknown',
+    });
+  }
+
+  /**
+   * Gets all audit logs (admin only)
+   */
+  async getAllAuditLogs(
+    limit: number = 100,
+    offset: number = 0,
+    action?: AuditAction,
+    userId?: string,
+  ): Promise<{ logs: any[]; total: number }> {
+    try {
+      const where: any = {};
+      if (action) where.action = action;
+      if (userId) where.userId = userId;
+
+      const [logs, total] = await Promise.all([
+        this.prisma.documentAuditLog.findMany({
+          where,
+          orderBy: { createdAt: 'desc' },
+          take: limit,
+          skip: offset,
+        }),
+        this.prisma.documentAuditLog.count({ where }),
+      ]);
+
+      return { logs, total };
+    } catch (error) {
+      this.logger.error(
+        `Failed to get audit logs: ${error.message}`,
         error.stack,
       );
       throw error;

@@ -124,6 +124,7 @@ export class DocumentsController {
   async searchDocuments(
     @CurrentUser() user: { id: string },
     @Query() searchDto: SearchDocumentsDto,
+    @Req() req: Request,
   ) {
     this.logger.log(
       `Searching documents for user ${user.id}`,
@@ -136,6 +137,7 @@ export class DocumentsController {
         pageSize: searchDto.pageSize,
       },
     );
+    // IP and user agent are logged in the service method
     return this.documentsService.searchDocuments(user.id, searchDto);
   }
 

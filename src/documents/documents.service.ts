@@ -310,6 +310,16 @@ export class DocumentsService {
         data: updateData,
       });
 
+      // Log audit event
+      await this.auditLogService.logUpdate(
+        documentId,
+        userId,
+        existing as any,
+        document as any,
+        ipAddress || 'unknown',
+        userAgent || 'unknown',
+      );
+
       this.logger.log(`Document ${document.id} updated successfully`);
       return document;
     } catch (error) {
@@ -348,6 +358,7 @@ export class DocumentsService {
         isDeleted: false,
       };
 
+      const queryStartTime = Date.now();
       const [documents, total] = await Promise.all([
         this.prisma.document.findMany({
           where,
@@ -359,6 +370,26 @@ export class DocumentsService {
           where,
         }),
       ]);
+      const queryDuration = Date.now() - queryStartTime;
+
+      // Log query performance
+      this.logger.debug('Get user documents query', {
+        userId,
+        page,
+        pageSize,
+        total,
+        resultsCount: documents.length,
+        queryDurationMs: queryDuration,
+      });
+
+      // Log slow queries (>500ms for list queries)
+      if (queryDuration > 500) {
+        this.logger.warn('Slow query detected in getUserDocuments', {
+          userId,
+          durationMs: queryDuration,
+          total,
+        });
+      }
 
       return {
         documents,
@@ -521,6 +552,7 @@ export class DocumentsService {
 
       // Execute query with pagination
       // If full-text search was used, maintain relevance order
+      const queryStartTime = Date.now();
       let documents;
       let total;
 
@@ -555,6 +587,7 @@ export class DocumentsService {
         ]);
       }
 
+      const queryDuration = Date.now() - queryStartTime;
       this.logger.debug('Search documents query', {
         userId,
         query: searchDto.q,
@@ -565,7 +598,37 @@ export class DocumentsService {
         pageSize,
         total,
         resultsCount: documents.length,
+        queryDurationMs: queryDuration,
       });
+
+      // Log slow queries (>1 second)
+      if (queryDuration > 1000) {
+        this.logger.warn('Slow query detected', {
+          userId,
+          query: searchDto.q,
+          durationMs: queryDuration,
+          total,
+        });
+      }
+
+      // Log audit event for search (async, don't await to avoid blocking)
+      this.auditLogService
+        .logSearch(
+          userId,
+          searchDto.q,
+          {
+            scanMode: searchDto.scanMode,
+            sortBy,
+            order,
+            page,
+            pageSize,
+          },
+          total,
+        )
+        .catch((error) => {
+          // Don't fail search if audit logging fails
+          this.logger.warn('Failed to log search audit event', { error: error.message });
+        });
 
       return {
         documents,

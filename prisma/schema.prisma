@@ -60,5 +60,7 @@ model Document {
   @@index([userId, isDeleted, scanMode])
   @@index([userId, isDeleted, title])
   @@index([userId, isDeleted, pageCount])
+  // Composite index for common query pattern: userId + isDeleted + createdAt + scanMode
+  @@index([userId, isDeleted, createdAt, scanMode])
   @@map("documents")
 }
