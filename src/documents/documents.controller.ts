@@ -88,6 +88,11 @@ export class DocumentsController {
    */
   @Put(':id')
   @Throttle({ default: { limit: 20, ttl: 60000 } }) // 20 updates per minute
+  @ApiOperation({ summary: 'Update an existing document' })
+  @ApiParam({ name: 'id', description: 'Document UUID' })
+  @ApiResponse({ status: 200, description: 'Document updated successfully' })
+  @ApiResponse({ status: 404, description: 'Document not found' })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
   async updateDocument(
     @CurrentUser() user: { id: string },
     @Param('id') documentId: string,
@@ -113,6 +118,11 @@ export class DocumentsController {
    * GET /api/documents?page=0&pageSize=20
    */
   @Get()
+  @ApiOperation({ summary: 'Get all documents for the authenticated user' })
+  @ApiQuery({ name: 'page', required: false, type: Number, description: 'Page number (0-indexed)' })
+  @ApiQuery({ name: 'pageSize', required: false, type: Number, description: 'Number of items per page' })
+  @ApiResponse({ status: 200, description: 'List of documents' })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
   async getUserDocuments(
     @CurrentUser() user: { id: string },
     @Query('page', new DefaultValuePipe(0), ParseIntPipe) page: number,
@@ -128,6 +138,9 @@ export class DocumentsController {
    * GET /api/documents/search?q=query&scanMode=document&sortBy=date&order=desc&page=0&pageSize=20
    */
   @Get('search')
+  @ApiOperation({ summary: 'Search documents with query, filtering, sorting, and pagination' })
+  @ApiResponse({ status: 200, description: 'Search results' })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
   async searchDocuments(
     @CurrentUser() user: { id: string },
     @Query() searchDto: SearchDocumentsDto,
@@ -153,6 +166,9 @@ export class DocumentsController {
    * GET /api/documents/search/suggestions?q=query&limit=10
    */
   @Get('search/suggestions')
+  @ApiOperation({ summary: 'Get search suggestions/autocomplete' })
+  @ApiResponse({ status: 200, description: 'Search suggestions' })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
   async getSearchSuggestions(
     @CurrentUser() user: { id: string },
     @Query() suggestionsDto: SearchSuggestionsDto,
@@ -169,6 +185,9 @@ export class DocumentsController {
    * GET /api/documents/sync?since=2024-01-01T00:00:00Z
    */
   @Get('sync')
+  @ApiOperation({ summary: 'Get documents updated since a timestamp (for sync)' })
+  @ApiResponse({ status: 200, description: 'List of documents updated since timestamp' })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
   async syncDocuments(
     @CurrentUser() user: { id: string },
     @Query() syncDto: SyncDocumentsDto,
@@ -184,6 +203,11 @@ export class DocumentsController {
    * GET /api/documents/:id
    */
   @Get(':id')
+  @ApiOperation({ summary: 'Get a single document by ID' })
+  @ApiParam({ name: 'id', description: 'Document UUID' })
+  @ApiResponse({ status: 200, description: 'Document details' })
+  @ApiResponse({ status: 404, description: 'Document not found' })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
   async getDocumentById(
     @CurrentUser() user: { id: string },
     @Param('id') documentId: string,
@@ -201,6 +225,12 @@ export class DocumentsController {
    */
   @Delete(':id')
   @Throttle({ default: { limit: 5, ttl: 60000 } }) // 5 deletes per minute
+  @ApiOperation({ summary: 'Delete a document (soft or hard delete)' })
+  @ApiParam({ name: 'id', description: 'Document UUID' })
+  @ApiQuery({ name: 'hardDelete', required: false, type: Boolean, description: 'If true, permanently deletes. If false (default), soft deletes.' })
+  @ApiResponse({ status: 200, description: 'Document deleted successfully' })
+  @ApiResponse({ status: 404, description: 'Document not found' })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
   async deleteDocument(
     @CurrentUser() user: { id: string },
     @Param('id') documentId: string,

@@ -1,0 +1,49 @@
+version: '3.8'
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: thyscan-backend
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=development
+      - DATABASE_URL=${DATABASE_URL}
+      - SUPABASE_URL=${SUPABASE_URL}
+      - SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY}
+      - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY}
+      - JWT_SECRET=${JWT_SECRET}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379}
+      - PORT=3000
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-*}
+      - RATE_LIMIT_TTL=${RATE_LIMIT_TTL:-60}
+      - RATE_LIMIT_DEFAULT=${RATE_LIMIT_DEFAULT:-10}
+    volumes:
+      - ./prisma:/app/prisma
+    depends_on:
+      - redis
+    restart: unless-stopped
+    networks:
+      - thyscan-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: thyscan-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    restart: unless-stopped
+    networks:
+      - thyscan-network
+    command: redis-server --appendonly yes
+
+volumes:
+  redis-data:
+
+networks:
+  thyscan-network:
+    driver: bridge
+
