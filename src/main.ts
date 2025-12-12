@@ -1,86 +1,43 @@
+// src/main.ts
 import { NestFactory } from '@nestjs/core';
-import { ValidationPipe, Logger } from '@nestjs/common';
-import * as compression from 'compression';
 import { AppModule } from './app.module';
+import { ValidationPipe, Logger } from '@nestjs/common';
+const compression = require('compression');
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
-  const app = await NestFactory.create(AppModule);
 
-  // Enable compression for responses > 1KB
-  app.use(
-    compression({
-      filter: (req, res) => {
-        // Only compress responses > 1KB
-        if (req.headers['x-no-compression']) {
-          return false;
-        }
-        return compression.filter(req, res);
-      },
-      threshold: 1024, // 1KB
-      level: 6, // Compression level (0-9, 6 is a good balance)
-    }),
-  );
-
-  // Enable CORS for production (configure allowed origins)
-  app.enableCors({
-    origin: process.env.ALLOWED_ORIGINS?.split(',') || '*',
-    credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Supabase-Signature', 'X-Request-Signature', 'X-Request-Timestamp'],
+  const app = await NestFactory.create(AppModule, {
+    logger: ['log', 'error', 'warn', 'debug', 'verbose'],
   });
 
-  // Global validation pipe for DTOs
+  app.setGlobalPrefix('api');
+
+  // compression middleware
+  app.use(compression());
+
+  // Global validation pipe
   app.useGlobalPipes(
     new ValidationPipe({
-      whitelist: true, // Strip properties that don't have decorators
-      forbidNonWhitelisted: true, // Throw error if non-whitelisted properties are sent
-      transform: true, // Automatically transform payloads to DTO instances
-      transformOptions: {
-        enableImplicitConversion: true,
-      },
+      whitelist: true,
+      forbidNonWhitelisted: false,
+      transform: true,
     }),
   );
 
-          // Global prefix for all routes
-          app.setGlobalPrefix('api');
+  // IMPORTANT: Do NOT instantiate ThrottlerGuard here via useGlobalGuards(new ThrottlerGuard())
+  // The Throttler guard is already provided globally via APP_GUARD in AppModule.
+  // If you also call useGlobalGuards(new ThrottlerGuard()), you'll register it twice and crash.
 
-          // Swagger/OpenAPI documentation (only in non-production)
-          if (process.env.NODE_ENV !== 'production') {
-            try {
-              const { SwaggerModule, DocumentBuilder } = await import('@nestjs/swagger');
-              const config = new DocumentBuilder()
-                .setTitle('ThyScan API')
-                .setDescription('ThyScan Document Management API')
-                .setVersion('1.0')
-                .addBearerAuth(
-                  {
-                    type: 'http',
-                    scheme: 'bearer',
-                    bearerFormat: 'JWT',
-                    name: 'JWT',
-                    description: 'Enter Supabase JWT token',
-                    in: 'header',
-                  },
-                  'JWT-auth',
-                )
-                .addTag('documents', 'Document management operations')
-                .addTag('profiles', 'User profile operations')
-                .addTag('users', 'User management operations')
-                .addTag('audit-logs', 'Audit log operations (admin only)')
-                .build();
-              const document = SwaggerModule.createDocument(app, config);
-              SwaggerModule.setup('api/docs', app, document);
-              logger.log('📚 Swagger documentation available at http://localhost:3000/api/docs');
-            } catch (e) {
-              logger.warn('Swagger not available (package not installed). Install with: npm install @nestjs/swagger swagger-ui-express');
-            }
-          }
-
-          const port = process.env.PORT ?? 3000;
-          await app.listen(port);
-
-  logger.log(`🚀 Application is running on: http://localhost:${port}`);
-  logger.log(`📡 Webhook endpoint: http://localhost:${port}/api/users/webhooks/supabase-user`);
+  const port = process.env.PORT ? Number(process.env.PORT) : 3000;
+  await app.listen(port);
+  logger.log(`Application is running on: http://localhost:${port}`);
 }
-bootstrap();
+
+bootstrap().catch((err) => {
+  // If bootstrap fails, print the stack
+  // (this helps surface underlying config/connection errors)
+  // eslint-disable-next-line no-console
+  console.error('Bootstrap error:', err);
+  process.exit(1);
+});

@@ -9,7 +9,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHmac } from 'crypto';
-import { Request } from 'express';
+import type { Request } from 'express';
 
 /**
  * Request Signature Guard
@@ -31,9 +31,9 @@ export class RequestSignatureGuard implements CanActivate {
   private readonly maxTimestampAge = 300; // 5 minutes
 
   constructor(private readonly configService: ConfigService) {
-    this.secret = this.configService.get<string>('REQUEST_SIGNATURE_SECRET');
+    const secret = this.configService.get<string>('REQUEST_SIGNATURE_SECRET');
     
-    if (!this.secret) {
+    if (!secret) {
       this.logger.warn(
         'REQUEST_SIGNATURE_SECRET not configured. Request signing will fail.',
       );
@@ -41,12 +41,16 @@ export class RequestSignatureGuard implements CanActivate {
       if (process.env.NODE_ENV === 'production') {
         throw new Error('REQUEST_SIGNATURE_SECRET must be configured in production');
       }
+      // Use empty string as fallback in development
+      this.secret = '';
+    } else {
+      this.secret = secret;
     }
   }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     // Skip validation if secret is not configured (development only)
-    if (!this.secret && process.env.NODE_ENV !== 'production') {
+    if ((!this.secret || this.secret === '') && process.env.NODE_ENV !== 'production') {
       this.logger.warn('Skipping signature validation (secret not configured)');
       return true;
     }

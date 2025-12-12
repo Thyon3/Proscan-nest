@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
+import { InputSanitizer } from '../common/utils/input-sanitizer.util';
 import { Profile } from './entities/profile.entity';
 
 /**
@@ -103,7 +104,6 @@ export class ProfilesService {
       };
 
       // Sanitize inputs before database operations
-      const { InputSanitizer } = await import('../common/utils/input-sanitizer.util');
 
       if (updateDto.fullName !== undefined) {
         // Allow null to clear full name

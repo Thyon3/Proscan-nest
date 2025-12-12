@@ -34,7 +34,7 @@ export class AuditLogService {
   /**
    * Logs a document creation
    */
-  async logCreate(data: AuditLogData): Promise<void> {
+  async logCreate(data: Omit<AuditLogData, 'action'>): Promise<void> {
     await this.log({
       ...data,
       action: 'CREATE',

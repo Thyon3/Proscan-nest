@@ -16,7 +16,7 @@ import {
   Req,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiParam, ApiQuery } from '@nestjs/swagger';
-import { Request } from 'express';
+import type { Request } from 'express';
 import { DocumentsService } from './documents.service';
 import { CreateDocumentDto } from './dto/create-document.dto';
 import { UpdateDocumentDto } from './dto/update-document.dto';
@@ -241,8 +241,8 @@ export class DocumentsController {
   async deleteDocument(
     @CurrentUser() user: { id: string },
     @Param('id') documentId: string,
-    @Query('hardDelete') hardDelete?: string,
     @Req() req: Request,
+    @Query('hardDelete') hardDelete?: string,
   ) {
     const isHardDelete = hardDelete === 'true' || hardDelete === '1';
     
@@ -266,10 +266,11 @@ export class DocumentsController {
       return;
     } else {
       // Soft delete returns 200 with message
+      const softDeleteResult = result as { softDeleted: boolean; deletedAt: Date | null };
       return {
         message:
           'Document soft deleted. It will be permanently deleted after the retention period.',
-        deletedAt: result.deletedAt,
+        deletedAt: softDeleteResult.deletedAt,
       };
     }
   }

@@ -11,6 +11,7 @@ import { PrismaModule } from '../prisma/prisma.module';
 @Module({
   imports: [
     PrismaModule,
+    // Only register storage-cleanup queue here (documents-cleanup moved to DocumentsModule)
     BullModule.registerQueueAsync({
       name: 'storage-cleanup',
       imports: [ConfigModule],
@@ -23,20 +24,15 @@ import { PrismaModule } from '../prisma/prisma.module';
       }),
       inject: [ConfigService],
     }),
-    BullModule.registerQueueAsync({
-      name: 'documents-cleanup',
-      imports: [ConfigModule],
-      useFactory: async (configService: ConfigService) => ({
-        redis: {
-          host: configService.get<string>('REDIS_HOST', 'localhost'),
-          port: configService.get<number>('REDIS_PORT', 6379),
-          password: configService.get<string>('REDIS_PASSWORD'),
-        },
-      }),
-      inject: [ConfigService],
-    }),
   ],
-  providers: [StorageCleanupService, StorageCleanupProcessor],
+  providers: [
+    StorageCleanupService,
+    // StorageCleanupProcessor must be in providers for dependency injection
+    // Processor uses manual registration in onModuleInit() to prevent duplicate handler errors
+    // IMPORTANT: This processor must be provided only once to avoid duplicate handler registration
+    // Do not export this processor or import StorageModule multiple times
+    StorageCleanupProcessor,
+  ],
   exports: [StorageCleanupService],
 })
 export class StorageModule {}

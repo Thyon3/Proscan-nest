@@ -8,49 +8,47 @@ datasource db {
 }
 
 model Profile {
-  id         String    @id @db.Uuid
-  email      String?   @unique
-  fullName   String?   @map("full_name")
-  avatarUrl  String?   @map("avatar_url")
-  isPro      Boolean   @default(false) @map("is_pro")
-  
+  id        String  @id @db.Uuid
+  email     String? @unique
+  fullName  String? @map("full_name")
+  avatarUrl String? @map("avatar_url")
+  isPro     Boolean @default(false) @map("is_pro")
+
   // Map to real column in database
-  proUntil   DateTime? @map("subscription_end_date")
+  proUntil DateTime? @map("subscription_end_date")
 
-  createdAt  DateTime  @default(now())     @map("created_at")
-  updatedAt  DateTime  @updatedAt          @map("updated_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
-  documents  Document[]
+  documents Document[]
 
-  @@schema("public")
   @@map("profiles")
+  @@schema("public")
 }
 
-
 model Document {
-  id           String    @id @default(uuid())
-  userId       String    @db.Uuid
+  id           String                   @id @default(uuid())
+  userId       String                   @db.Uuid
   title        String
   scanMode     String
   pageCount    Int
   fileUrl      String
   thumbnailUrl String?
-  format       String    @default("pdf")
-  colorProfile String    @default("color")
-  tags         Json?     @default("[]")
-  metadata     Json?     @default("{}")
+  format       String                   @default("pdf")
+  colorProfile String                   @default("color")
+  tags         Json?                    @default("[]")
+  metadata     Json?                    @default("{}")
   textContent  String?
   searchVector Unsupported("tsvector")? @map("search_vector") // Full-text search vector
-  deletedAt    DateTime? @map("deleted_at")
-  isDeleted    Boolean   @default(false) @map("is_deleted")
+  deletedAt    DateTime?                @map("deleted_at")
+  isDeleted    Boolean                  @default(false) @map("is_deleted")
 
   // THESE LINES ARE MANDATORY — DO NOT REMOVE
-  createdAt    DateTime  @default(now())     @map("created_at")
-  updatedAt    DateTime  @updatedAt          @map("updated_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
-  user         Profile   @relation(fields: [userId], references: [id])
+  user Profile @relation(fields: [userId], references: [id])
 
-  @@schema("public")
   @@index([userId])
   @@index([createdAt])
   @@index([userId, isDeleted])
@@ -63,4 +61,25 @@ model Document {
   // Composite index for common query pattern: userId + isDeleted + createdAt + scanMode
   @@index([userId, isDeleted, createdAt, scanMode])
   @@map("documents")
+  @@schema("public")
+}
+
+model DocumentAuditLog {
+  id         String   @id @default(uuid())
+  documentId String   @map("document_id") @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  action     String // 'CREATE', 'UPDATE', 'DELETE', 'SOFT_DELETE', 'HARD_DELETE', 'DOWNLOAD', 'UPLOAD', 'SEARCH'
+  oldData    Json?    @map("old_data")
+  newData    Json?    @map("new_data")
+  ipAddress  String?  @map("ip_address")
+  userAgent  String?  @map("user_agent")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([documentId])
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+  @@index([userId, action])
+  @@map("document_audit_logs")
+  @@schema("public")
 }

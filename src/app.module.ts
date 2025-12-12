@@ -1,3 +1,4 @@
+// src/app.module.ts
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
@@ -22,14 +23,32 @@ import { AuditModule } from './audit/audit.module';
       cache: true,
     }),
     ScheduleModule.forRoot(),
+
+    // Robust Throttler configuration:
+    // - parse env as numbers (configService.get may return string)
+    // - provide safe defaults
     ThrottlerModule.forRootAsync({
       imports: [ConfigModule],
-      useFactory: (configService: ConfigService) => ({
-        ttl: configService.get<number>('RATE_LIMIT_TTL', 60), // 1 minute
-        limit: configService.get<number>('RATE_LIMIT_DEFAULT', 10), // 10 requests per minute (default)
-      }),
+      useFactory: (configService: ConfigService) => {
+        // Guard against string values in env
+        const ttlRaw = configService.get<string | number | undefined>('RATE_LIMIT_TTL');
+        const limitRaw = configService.get<string | number | undefined>('RATE_LIMIT_DEFAULT');
+
+        const ttl = Number(ttlRaw ?? 60);
+        const limit = Number(limitRaw ?? 10);
+
+        // Ensure we always pass valid numbers to the module
+        // Return type must match ThrottlerModuleOptions
+        return {
+          throttlers: [{
+            ttl: Number.isFinite(ttl) && ttl > 0 ? ttl : 60,
+            limit: Number.isFinite(limit) && limit > 0 ? limit : 10,
+          }],
+        };
+      },
       inject: [ConfigService],
     }),
+
     PrismaModule,
     UsersModule,
     DocumentsModule,
@@ -40,21 +59,21 @@ import { AuditModule } from './audit/audit.module';
   controllers: [AppController],
   providers: [
     AppService,
-    // Apply throttler guard globally (can be overridden per route)
+    // Provide the Throttler guard only via APP_GUARD (do not instantiate the guard again in main.ts)
     {
       provide: APP_GUARD,
       useClass: ThrottlerGuard,
     },
-    // Apply logging interceptor globally
+
+    // Global logging interceptor & exception filter
     {
       provide: APP_INTERCEPTOR,
       useClass: LoggingInterceptor,
     },
-    // Apply exception filter globally
     {
       provide: APP_FILTER,
       useClass: HttpExceptionFilter,
     },
   ],
 })
-export class AppModule {}
+export class AppModule { }

@@ -10,7 +10,8 @@ import {
   DefaultValuePipe,
   ForbiddenException,
 } from '@nestjs/common';
-import { AuditLogService, AuditAction } from './audit-log.service';
+import { AuditLogService } from './audit-log.service';
+import type { AuditAction } from './audit-log.service';
 import { SupabaseAuthGuard } from '../auth/guards/supabase-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 
