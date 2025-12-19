@@ -14,11 +14,57 @@ import {
   ArrayMaxSize,
   ValidateIf,
   Matches,
+  IsIn,
 } from 'class-validator';
+
+/**
+ * Valid scan modes supported by the application
+ * Must match Flutter app's ScanMode enum
+ * 
+ * Production-safe: Includes all Flutter enum values to prevent validation errors
+ */
+export enum ScanMode {
+  DOCUMENT = 'document',
+  ID_CARD = 'idCard',
+  BOOK = 'book',
+  EXCEL = 'excel',
+  SLIDES = 'slides',
+  WORD = 'word',
+  TRANSLATE = 'translate',
+  SCAN_CODE = 'scanCode',
+  TEXT = 'text',
+  // Additional modes from Flutter app
+  TIMESTAMP = 'timestamp',
+  EXTRACT_TEXT = 'extractText',
+  QUESTION = 'question',
+}
+
+/**
+ * Valid document formats
+ */
+export enum DocumentFormat {
+  PDF = 'pdf',
+  DOCX = 'docx',
+}
+
+/**
+ * Valid color profiles
+ */
+export enum ColorProfile {
+  COLOR = 'color',
+  GRAYSCALE = 'grayscale',
+  BLACKWHITE = 'blackwhite',
+}
 
 /**
  * DTO for creating a new document
  * Matches Flutter DocumentModel structure
+ * 
+ * Production-ready validation:
+ * - Type safety with enums
+ * - Comprehensive validation rules
+ * - Clear error messages
+ * - Security constraints (max lengths, URL validation)
  */
 export class CreateDocumentDto {
   @IsUUID()
@@ -36,12 +82,24 @@ export class CreateDocumentDto {
   fileUrl: string; // Supabase Storage URL
 
   @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  filePath?: string; // Storage path: "userId/documentId.pdf"
+
+  @IsOptional()
   @IsUrl()
   @MaxLength(2048)
   thumbnailUrl?: string;
 
-  @IsEnum(['pdf', 'docx'])
-  format: 'pdf' | 'docx';
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  thumbnailPath?: string; // Storage path: "userId/documentId_thumb.jpg"
+
+  @IsEnum(DocumentFormat, {
+    message: 'format must be one of: pdf, docx',
+  })
+  format: DocumentFormat;
 
   @IsInt()
   @Min(1)
@@ -49,23 +107,17 @@ export class CreateDocumentDto {
   pageCount: number;
 
   @IsString()
-  @IsEnum([
-    'document',
-    'idCard',
-    'book',
-    'excel',
-    'slides',
-    'word',
-    'translate',
-    'scanCode',
-    'text',
-  ])
-  scanMode: string;
+  @IsEnum(ScanMode, {
+    message: 'scanMode must be one of: document, idCard, book, excel, slides, word, translate, scanCode, text, timestamp, extractText, question',
+  })
+  scanMode: ScanMode;
 
   @IsOptional()
   @IsString()
-  @IsEnum(['color', 'grayscale', 'blackwhite'])
-  colorProfile?: string;
+  @IsEnum(ColorProfile, {
+    message: 'colorProfile must be one of: color, grayscale, blackwhite',
+  })
+  colorProfile?: ColorProfile;
 
   @IsOptional()
   @IsString()

@@ -1,7 +1,8 @@
 // src/main.ts
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
-import { ValidationPipe, Logger } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
+import { EnhancedValidationPipe } from './common/pipes/enhanced-validation.pipe';
 const compression = require('compression');
 
 async function bootstrap() {
@@ -16,14 +17,8 @@ async function bootstrap() {
   // compression middleware
   app.use(compression());
 
-  // Global validation pipe
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: false,
-      transform: true,
-    }),
-  );
+  // Global validation pipe with enhanced error messages
+  app.useGlobalPipes(new EnhancedValidationPipe());
 
   // IMPORTANT: Do NOT instantiate ThrottlerGuard here via useGlobalGuards(new ThrottlerGuard())
   // The Throttler guard is already provided globally via APP_GUARD in AppModule.

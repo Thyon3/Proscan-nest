@@ -33,7 +33,9 @@ model Document {
   scanMode     String
   pageCount    Int
   fileUrl      String
+  filePath     String?                  @map("file_path") // Storage path for reliable deletion
   thumbnailUrl String?
+  thumbnailPath String?                 @map("thumbnail_path") // Storage path for thumbnail
   format       String                   @default("pdf")
   colorProfile String                   @default("color")
   tags         Json?                    @default("[]")

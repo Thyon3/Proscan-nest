@@ -32,9 +32,19 @@ export class UpdateDocumentDto {
   fileUrl?: string;
 
   @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  filePath?: string;
+
+  @IsOptional()
   @IsUrl()
   @MaxLength(2048)
   thumbnailUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  thumbnailPath?: string;
 
   @IsOptional()
   @IsEnum(['pdf', 'docx'])

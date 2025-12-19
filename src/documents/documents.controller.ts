@@ -59,6 +59,8 @@ export class DocumentsController {
     this.logger.log(
       `📝 Creating document ${createDto.id} for user ${user.id}`,
     );
+    
+    // Defensive logging: Log document creation details (without sensitive data)
     this.logger.debug('Document creation request', {
       id: createDto.id,
       title: createDto.title,
@@ -70,17 +72,36 @@ export class DocumentsController {
       tagsCount: createDto.tags?.length || 0,
       metadataCount: createDto.metadata ? Object.keys(createDto.metadata).length : 0,
       fileUrl: createDto.fileUrl.substring(0, 50) + '...',
+      timestamp: new Date().toISOString(),
     });
 
     const ipAddress = req.ip || req.headers['x-forwarded-for'] || req.socket.remoteAddress;
     const userAgent = req.headers['user-agent'];
 
-    return this.documentsService.createDocument(
-      user.id,
-      createDto,
-      ipAddress as string,
-      userAgent,
-    );
+    try {
+      const result = await this.documentsService.createDocument(
+        user.id,
+        createDto,
+        ipAddress as string,
+        userAgent,
+      );
+      
+      this.logger.log(`✅ Document ${createDto.id} created successfully`);
+      return result;
+    } catch (error) {
+      // Enhanced error logging for debugging validation/persistence issues
+      this.logger.error(
+        `❌ Failed to create document ${createDto.id}`,
+        {
+          error: error.message,
+          userId: user.id,
+          scanMode: createDto.scanMode,
+          format: createDto.format,
+          stack: error.stack?.split('\n').slice(0, 3).join('\n'), // First 3 lines
+        },
+      );
+      throw error;
+    }
   }
 
   /**
