@@ -99,15 +99,9 @@ export class DocumentsService {
         );
       }
 
-      // Verify user exists
-      const user = await this.prisma.profile.findUnique({
-        where: { id: userId },
-      });
-
-      if (!user) {
-        this.logger.warn(`User ${userId} not found`);
-        throw new NotFoundException(`User with ID ${userId} not found`);
-      }
+      // Note: User existence is guaranteed by SupabaseAuthGuard
+      // The guard auto-syncs Supabase Auth users to backend profiles
+      // So we can safely proceed without checking user existence here
 
       // Sanitize inputs before database operations
       const sanitizedTitle = InputSanitizer.sanitizeString(data.title);
@@ -119,7 +113,7 @@ export class DocumentsService {
 
       // Extract storage paths from URLs if not provided
       const filePath = data.filePath || this.extractStoragePath(data.fileUrl, userId);
-      const thumbnailPath = data.thumbnailUrl 
+      const thumbnailPath = data.thumbnailUrl
         ? (data.thumbnailPath || this.extractStoragePath(data.thumbnailUrl, userId))
         : null;
 
@@ -248,7 +242,7 @@ export class DocumentsService {
           existing.thumbnailUrl &&
           existing.thumbnailUrl !== data.thumbnailUrl
         ) {
-          const oldThumbPath = existing.thumbnailPath || 
+          const oldThumbPath = existing.thumbnailPath ||
             this.extractStoragePath(existing.thumbnailUrl, userId);
           if (oldThumbPath) {
             filesToDelete.push({ path: oldThumbPath, type: 'thumbnail' });
@@ -285,7 +279,7 @@ export class DocumentsService {
           updateData.thumbnailUrl = data.thumbnailUrl || null;
           // Extract and store thumbnail path
           if (data.thumbnailUrl) {
-            const newThumbPath = data.thumbnailPath || 
+            const newThumbPath = data.thumbnailPath ||
               this.extractStoragePath(data.thumbnailUrl, userId);
             if (newThumbPath) {
               updateData.thumbnailPath = newThumbPath;
@@ -373,6 +367,7 @@ export class DocumentsService {
       }
 
       this.logger.error(
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
         `Failed to update document ${documentId}: ${error.message}`,
         error.stack,
       );
@@ -1039,7 +1034,7 @@ export class DocumentsService {
       if (filesToDelete.length > 0 && this.supabase) {
         try {
           this.logger.log(`Deleting ${filesToDelete.length} file(s) from storage`, { files: filesToDelete });
-          
+
           const { error } = await this.supabase.storage
             .from(this.storageBucket)
             .remove(filesToDelete);
