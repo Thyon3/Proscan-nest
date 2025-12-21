@@ -47,6 +47,12 @@ export class UpdateDocumentDto {
   thumbnailPath?: string;
 
   @IsOptional()
+  @IsInt()
+  @Min(100) // Minimum 100 bytes (sanity check)
+  @Max(100 * 1024 * 1024) // Maximum 100 MB
+  fileSize?: number; // File size in bytes for validation
+
+  @IsOptional()
   @IsEnum(['pdf', 'docx'])
   format?: 'pdf' | 'docx';
 
@@ -91,5 +97,10 @@ export class UpdateDocumentDto {
   @IsOptional()
   @IsObject()
   metadata?: Record<string, string>;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  version?: number; // Current version for optimistic locking (required for safe updates)
 }
 

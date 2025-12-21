@@ -82,6 +82,12 @@ export class CreateDocumentDto {
   fileUrl: string; // Supabase Storage URL
 
   @IsOptional()
+  @IsInt()
+  @Min(100) // Minimum 100 bytes (sanity check)
+  @Max(100 * 1024 * 1024) // Maximum 100 MB
+  fileSize?: number; // File size in bytes for validation
+
+  @IsOptional()
   @IsString()
   @MaxLength(500)
   filePath?: string; // Storage path: "userId/documentId.pdf"
@@ -134,5 +140,10 @@ export class CreateDocumentDto {
   @IsOptional()
   @IsObject()
   metadata?: Record<string, string>;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  version?: number; // Optimistic locking version (optional for create)
 }
 

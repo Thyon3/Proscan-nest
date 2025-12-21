@@ -44,6 +44,7 @@ model Document {
   searchVector Unsupported("tsvector")? @map("search_vector") // Full-text search vector
   deletedAt    DateTime?                @map("deleted_at")
   isDeleted    Boolean                  @default(false) @map("is_deleted")
+  version      Int                      @default(1) // Optimistic locking version
 
   // THESE LINES ARE MANDATORY — DO NOT REMOVE
   createdAt DateTime @default(now()) @map("created_at")

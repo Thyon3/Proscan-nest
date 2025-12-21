@@ -14,6 +14,7 @@ import { SearchDocumentsDto } from './dto/search-documents.dto';
 import { SearchSuggestionsDto } from './dto/search-suggestions.dto';
 import { Prisma } from '@prisma/client';
 import { StorageCleanupService } from '../storage/storage-cleanup.service';
+import { StorageQuotaService } from '../storage/storage-quota.service';
 import { AuditLogService } from '../audit/audit-log.service';
 import { PathValidator } from '../common/utils/path-validator.util';
 import { InputSanitizer } from '../common/utils/input-sanitizer.util';
@@ -33,6 +34,7 @@ export class DocumentsService {
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService,
     private readonly storageCleanupService: StorageCleanupService,
+    private readonly storageQuotaService: StorageQuotaService,
     private readonly auditLogService: AuditLogService,
   ) {
     const supabaseUrl = this.configService.get<string>('SUPABASE_URL');
@@ -64,6 +66,21 @@ export class DocumentsService {
   ) {
     try {
       this.logger.log(`Creating document ${data.id} for user ${userId}`);
+
+      // Check storage quota before creating document (Play Store requirement)
+      if (data.fileSize) {
+        const quotaCheck = await this.storageQuotaService.hasQuotaForFile(
+          userId,
+          data.fileSize,
+        );
+        if (!quotaCheck.hasQuota) {
+          this.logger.warn(
+            `Storage quota exceeded for user ${userId}`,
+            { usage: quotaCheck.usage, limit: quotaCheck.limit },
+          );
+          throw new BadRequestException(quotaCheck.message);
+        }
+      }
 
       // Check if document with this ID already exists
       const existing = await this.prisma.document.findUnique({
@@ -203,11 +220,32 @@ export class DocumentsService {
     try {
       this.logger.log(`Updating document ${documentId} for user ${userId}`);
 
-      // Use transaction to ensure atomicity
+      // Use transaction to ensure atomicity with optimistic locking
       const result = await this.prisma.$transaction(async (tx) => {
         // Verify document exists and belongs to user
         const existing = await tx.document.findUnique({
           where: { id: documentId },
+          select: {
+            id: true,
+            userId: true,
+            title: true,
+            scanMode: true,
+            pageCount: true,
+            fileUrl: true,
+            filePath: true,
+            thumbnailUrl: true,
+            thumbnailPath: true,
+            format: true,
+            colorProfile: true,
+            tags: true,
+            metadata: true,
+            textContent: true,
+            deletedAt: true,
+            isDeleted: true,
+            version: true,
+            createdAt: true,
+            updatedAt: true,
+          },
         });
 
         if (!existing) {
@@ -220,6 +258,17 @@ export class DocumentsService {
             `Document ${documentId} does not belong to user ${userId}`,
           );
           throw new NotFoundException('Document not found');
+        }
+
+        // Optimistic locking: Check version if provided (Play Store requirement)
+        if (data.version !== undefined && existing.version !== data.version) {
+          this.logger.warn(
+            `Version mismatch for document ${documentId}. Expected ${data.version}, got ${existing.version}`,
+            { documentId, expectedVersion: data.version, actualVersion: existing.version },
+          );
+          throw new ConflictException(
+            `Document has been modified by another process. Please refresh and try again. (Expected version: ${data.version}, Current version: ${existing.version})`,
+          );
         }
 
         // Track files to delete (will be deleted after successful update)
@@ -260,9 +309,26 @@ export class DocumentsService {
           );
         }
 
+        // Validate file size if provided (Play Store requirement)
+        if (data.fileSize !== undefined) {
+          const format = (data.format || existing.format) as 'pdf' | 'docx';
+          const maxSize = FileValidator.getMaxFileSize();
+          if (data.fileSize > maxSize) {
+            const maxSizeMB = Math.round(maxSize / (1024 * 1024));
+            const actualSizeMB = Math.round(data.fileSize / (1024 * 1024));
+            throw new BadRequestException(
+              `File too large: ${actualSizeMB}MB. Maximum allowed size for ${format.toUpperCase()} is ${maxSizeMB}MB.`,
+            );
+          }
+          if (data.fileSize < 100) {
+            throw new BadRequestException('File size must be at least 100 bytes.');
+          }
+        }
+
         // Build update data (only include provided fields)
         const updateData: Prisma.DocumentUpdateInput = {
           updatedAt: new Date(),
+          version: { increment: 1 }, // Increment version for optimistic locking
         };
 
         if (data.title !== undefined)
@@ -1030,14 +1096,22 @@ export class DocumentsService {
         }
       }
 
-      // Delete from storage
+      // Delete from storage with timeout
       if (filesToDelete.length > 0 && this.supabase) {
         try {
           this.logger.log(`Deleting ${filesToDelete.length} file(s) from storage`, { files: filesToDelete });
 
-          const { error } = await this.supabase.storage
+          // Add timeout to prevent hanging (Play Store requirement)
+          const deletePromise = this.supabase.storage
             .from(this.storageBucket)
             .remove(filesToDelete);
+
+          const { error } = await Promise.race([
+            deletePromise,
+            new Promise<{ error: any }>((_, reject) =>
+              setTimeout(() => reject(new Error('Storage deletion timeout')), 30000)
+            ),
+          ]);
 
           if (error) {
             this.logger.warn(`Storage deletion had errors: ${error.message}`, { error });
@@ -1125,9 +1199,17 @@ export class DocumentsService {
       throw new Error('Supabase client not initialized');
     }
 
-    const { error } = await this.supabase.storage
+    // Add timeout to prevent hanging
+    const deletePromise = this.supabase.storage
       .from(this.storageBucket)
       .remove([filePath]);
+
+    const { error } = await Promise.race([
+      deletePromise,
+      new Promise<{ error: any }>((_, reject) =>
+        setTimeout(() => reject(new Error('Storage deletion timeout after 30s')), 30000)
+      ),
+    ]);
 
     if (error) {
       throw new Error(`Failed to delete file from storage: ${error.message}`);
@@ -1220,9 +1302,17 @@ export class DocumentsService {
           { files: filesToDelete },
         );
 
-        const { data, error } = await this.supabase.storage
+        // Add timeout to prevent hanging operations
+        const deletePromise = this.supabase.storage
           .from(this.storageBucket)
           .remove(filesToDelete);
+
+        const { data, error } = await Promise.race([
+          deletePromise,
+          new Promise<{ data: any; error: any }>((_, reject) =>
+            setTimeout(() => reject(new Error('Storage deletion timeout after 30s')), 30000)
+          ),
+        ]);
 
         if (error) {
           this.logger.warn(
