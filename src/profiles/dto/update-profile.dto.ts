@@ -31,4 +31,3 @@ export class UpdateProfileDto {
   @IsUrl({}, { message: 'Avatar URL must be a valid URL' })
   avatarUrl?: string;
 }
-

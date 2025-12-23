@@ -32,7 +32,7 @@ async function bootstrap() {
 bootstrap().catch((err) => {
   // If bootstrap fails, print the stack
   // (this helps surface underlying config/connection errors)
-  // eslint-disable-next-line no-console
+
   console.error('Bootstrap error:', err);
   process.exit(1);
 });

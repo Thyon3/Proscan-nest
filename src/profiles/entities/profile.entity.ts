@@ -13,4 +13,3 @@ export class Profile {
   createdAt: Date;
   updatedAt: Date;
 }
-

@@ -6,7 +6,7 @@ import {
 
 /**
  * Enhanced Validation Pipe with actionable error messages
- * 
+ *
  * Production-ready features:
  * - Clear, descriptive error messages
  * - Field-specific validation feedback
@@ -25,7 +25,7 @@ export class EnhancedValidationPipe extends ValidationPipe {
       exceptionFactory: (errors: ValidationError[]) => {
         // Format validation errors for better client experience
         const formattedErrors = this.formatErrors(errors);
-        
+
         return new BadRequestException({
           statusCode: 400,
           message: 'Validation failed',
@@ -45,7 +45,7 @@ export class EnhancedValidationPipe extends ValidationPipe {
     for (const error of errors) {
       const field = error.property;
       const constraints = error.constraints || {};
-      
+
       // Convert constraint object to array of messages
       const messages = Object.values(constraints).map((message) => {
         // Enhance common validation messages

@@ -1,4 +1,9 @@
-import { IsString, IsObject, IsOptional, ValidateNested } from 'class-validator';
+import {
+  IsString,
+  IsObject,
+  IsOptional,
+  ValidateNested,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 
 /**
@@ -66,4 +71,3 @@ export class SupabaseWebhookDto {
   @Type(() => SupabaseUserRecord)
   new_record?: SupabaseUserRecord;
 }
-

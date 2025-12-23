@@ -19,4 +19,3 @@ export class CreateProfileDto {
   @IsString()
   avatarUrl?: string;
 }
-

@@ -18,10 +18,10 @@ export class DeadLetterQueueScheduler {
   @Cron(CronExpression.EVERY_HOUR)
   async processFailedJobs() {
     this.logger.log('Running dead letter queue cleanup');
-    
+
     try {
       await this.dlqService.processFailedJobs();
-      
+
       const stats = await this.dlqService.getStatistics();
       this.logger.log(
         `Dead letter queue stats: ${stats.total} total jobs`,

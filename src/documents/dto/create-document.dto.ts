@@ -20,7 +20,7 @@ import {
 /**
  * Valid scan modes supported by the application
  * Must match Flutter app's ScanMode enum
- * 
+ *
  * Production-safe: Includes all Flutter enum values to prevent validation errors
  */
 export enum ScanMode {
@@ -59,7 +59,7 @@ export enum ColorProfile {
 /**
  * DTO for creating a new document
  * Matches Flutter DocumentModel structure
- * 
+ *
  * Production-ready validation:
  * - Type safety with enums
  * - Comprehensive validation rules
@@ -114,7 +114,8 @@ export class CreateDocumentDto {
 
   @IsString()
   @IsEnum(ScanMode, {
-    message: 'scanMode must be one of: document, idCard, book, excel, slides, word, translate, scanCode, text, timestamp, extractText, question',
+    message:
+      'scanMode must be one of: document, idCard, book, excel, slides, word, translate, scanCode, text, timestamp, extractText, question',
   })
   scanMode: ScanMode;
 
@@ -146,4 +147,3 @@ export class CreateDocumentDto {
   @Min(1)
   version?: number; // Optimistic locking version (optional for create)
 }
-

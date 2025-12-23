@@ -13,7 +13,7 @@ interface DocumentsCleanupJob {
 /**
  * Bull processor for cleaning up soft-deleted documents after retention period
  * Runs daily to permanently delete documents that have been soft-deleted for more than retention days
- * 
+ *
  * Uses manual registration instead of decorator-based to prevent duplicate handler registration errors
  */
 @Processor('documents-cleanup')
@@ -49,22 +49,34 @@ export class DocumentsCleanupProcessor implements OnModuleInit {
    */
   async onModuleInit() {
     if (this.isHandlerRegistered) {
-      this.logger.warn('Handler already registered, skipping duplicate registration');
+      this.logger.warn(
+        'Handler already registered, skipping duplicate registration',
+      );
       return;
     }
 
     try {
       // Manually register the processor handler
-      this.queue.process('cleanup-retention', (job: Job<DocumentsCleanupJob>) => {
-        return this.handleRetentionCleanup(job);
-      });
+      this.queue.process(
+        'cleanup-retention',
+        (job: Job<DocumentsCleanupJob>) => {
+          return this.handleRetentionCleanup(job);
+        },
+      );
 
       this.isHandlerRegistered = true;
-      this.logger.log('Successfully registered cleanup-retention processor handler');
+      this.logger.log(
+        'Successfully registered cleanup-retention processor handler',
+      );
     } catch (error) {
       // If handler already exists, log warning but don't fail
-      if (error.message && error.message.includes('Cannot define the same handler twice')) {
-        this.logger.warn('Handler already registered (likely from hot-reload), continuing...');
+      if (
+        error.message &&
+        error.message.includes('Cannot define the same handler twice')
+      ) {
+        this.logger.warn(
+          'Handler already registered (likely from hot-reload), continuing...',
+        );
         this.isHandlerRegistered = true;
       } else {
         this.logger.error(
@@ -174,7 +186,9 @@ export class DocumentsCleanupProcessor implements OnModuleInit {
    */
   private async deleteFromStorage(document: any): Promise<void> {
     if (!this.supabase) {
-      this.logger.warn('Supabase client not initialized, skipping storage deletion');
+      this.logger.warn(
+        'Supabase client not initialized, skipping storage deletion',
+      );
       return;
     }
 
@@ -257,4 +271,3 @@ export class DocumentsCleanupProcessor implements OnModuleInit {
     }
   }
 }
-

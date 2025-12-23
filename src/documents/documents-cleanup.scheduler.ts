@@ -14,7 +14,7 @@ export class DocumentsCleanupScheduler {
   constructor(
     @InjectQueue('documents-cleanup')
     private readonly cleanupQueue: Queue,
-  ) { }
+  ) {}
 
   /**
    * Runs daily at 2 AM to clean up soft-deleted documents

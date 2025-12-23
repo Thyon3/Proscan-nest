@@ -11,7 +11,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 
 /**
  * Supabase JWT Authentication Guard with Automatic User Sync
- * 
+ *
  * Production-ready features:
  * - Verifies Supabase JWT tokens
  * - Automatically syncs authenticated users to backend database
@@ -102,13 +102,13 @@ export class SupabaseAuthGuard implements CanActivate {
   /**
    * Ensures user profile exists in backend database
    * Auto-creates profile from Supabase Auth data if missing
-   * 
+   *
    * Production-safe:
    * - Idempotent (safe to call multiple times)
    * - Uses upsert for race condition safety
    * - Only trusts JWT-verified data
    * - Comprehensive logging for audit trail
-   * 
+   *
    * @param user - Supabase Auth user from JWT
    */
   private async ensureUserProfileExists(user: {
@@ -130,7 +130,7 @@ export class SupabaseAuthGuard implements CanActivate {
           this.logger.log(
             `Updating email for user ${user.id}: ${existingProfile.email} -> ${user.email}`,
           );
-          
+
           await this.prisma.profile.update({
             where: { id: user.id },
             data: {
@@ -138,10 +138,10 @@ export class SupabaseAuthGuard implements CanActivate {
               updatedAt: new Date(),
             },
           });
-          
+
           this.logger.log(`✅ User ${user.id} email updated successfully`);
         }
-        
+
         return; // Profile exists, nothing more to do
       }
 
@@ -156,14 +156,14 @@ export class SupabaseAuthGuard implements CanActivate {
       );
 
       // Extract full name from user metadata (common Supabase pattern)
-      const fullName = user.user_metadata?.full_name || 
-                      user.user_metadata?.name || 
-                      user.user_metadata?.fullName ||
-                      null;
+      const fullName =
+        user.user_metadata?.full_name ||
+        user.user_metadata?.name ||
+        user.user_metadata?.fullName ||
+        null;
 
-      const avatarUrl = user.user_metadata?.avatar_url || 
-                       user.user_metadata?.avatarUrl ||
-                       null;
+      const avatarUrl =
+        user.user_metadata?.avatar_url || user.user_metadata?.avatarUrl || null;
 
       // Use upsert for race condition safety
       // (handles case where another request creates profile simultaneously)
@@ -213,4 +213,3 @@ export class SupabaseAuthGuard implements CanActivate {
     }
   }
 }
-

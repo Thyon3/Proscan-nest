@@ -4,6 +4,7 @@ import {
   NotFoundException,
   ConflictException,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
@@ -74,10 +75,10 @@ export class DocumentsService {
           data.fileSize,
         );
         if (!quotaCheck.hasQuota) {
-          this.logger.warn(
-            `Storage quota exceeded for user ${userId}`,
-            { usage: quotaCheck.usage, limit: quotaCheck.limit },
-          );
+          this.logger.warn(`Storage quota exceeded for user ${userId}`, {
+            usage: quotaCheck.usage,
+            limit: quotaCheck.limit,
+          });
           throw new BadRequestException(quotaCheck.message);
         }
       }
@@ -95,7 +96,9 @@ export class DocumentsService {
           throw new ConflictException('Document ID already exists');
         }
         // If same user, update instead
-        this.logger.log(`Document ${data.id} exists for user, updating instead`);
+        this.logger.log(
+          `Document ${data.id} exists for user, updating instead`,
+        );
         return this.updateDocument(
           userId,
           data.id,
@@ -129,9 +132,11 @@ export class DocumentsService {
       const sanitizedMetadata = InputSanitizer.sanitizeObject(data.metadata);
 
       // Extract storage paths from URLs if not provided
-      const filePath = data.filePath || this.extractStoragePath(data.fileUrl, userId);
+      const filePath =
+        data.filePath || this.extractStoragePath(data.fileUrl, userId);
       const thumbnailPath = data.thumbnailUrl
-        ? (data.thumbnailPath || this.extractStoragePath(data.thumbnailUrl, userId))
+        ? data.thumbnailPath ||
+          this.extractStoragePath(data.thumbnailUrl, userId)
         : null;
 
       // Create document with all metadata fields including storage paths
@@ -166,9 +171,10 @@ export class DocumentsService {
         colorProfile: document.colorProfile,
         hasTextContent: !!document.textContent,
         tagsCount: Array.isArray(document.tags) ? document.tags.length : 0,
-        metadataCount: typeof document.metadata === 'object' && document.metadata !== null
-          ? Object.keys(document.metadata).length
-          : 0,
+        metadataCount:
+          typeof document.metadata === 'object' && document.metadata !== null
+            ? Object.keys(document.metadata).length
+            : 0,
         fileUrl: document.fileUrl,
         thumbnailUrl: document.thumbnailUrl,
       });
@@ -250,7 +256,9 @@ export class DocumentsService {
 
         if (!existing) {
           this.logger.warn(`Document ${documentId} not found`);
-          throw new NotFoundException(`Document with ID ${documentId} not found`);
+          throw new NotFoundException(
+            `Document with ID ${documentId} not found`,
+          );
         }
 
         if (existing.userId !== userId) {
@@ -264,7 +272,11 @@ export class DocumentsService {
         if (data.version !== undefined && existing.version !== data.version) {
           this.logger.warn(
             `Version mismatch for document ${documentId}. Expected ${data.version}, got ${existing.version}`,
-            { documentId, expectedVersion: data.version, actualVersion: existing.version },
+            {
+              documentId,
+              expectedVersion: data.version,
+              actualVersion: existing.version,
+            },
           );
           throw new ConflictException(
             `Document has been modified by another process. Please refresh and try again. (Expected version: ${data.version}, Current version: ${existing.version})`,
@@ -272,11 +284,16 @@ export class DocumentsService {
         }
 
         // Track files to delete (will be deleted after successful update)
-        const filesToDelete: Array<{ path: string; type: 'file' | 'thumbnail' }> = [];
+        const filesToDelete: Array<{
+          path: string;
+          type: 'file' | 'thumbnail';
+        }> = [];
 
         // If fileUrl is being updated, queue old file for deletion
         if (data.fileUrl && existing.fileUrl !== data.fileUrl) {
-          const oldPath = existing.filePath || this.extractStoragePath(existing.fileUrl, userId);
+          const oldPath =
+            existing.filePath ||
+            this.extractStoragePath(existing.fileUrl, userId);
           if (oldPath) {
             filesToDelete.push({ path: oldPath, type: 'file' });
             this.logger.log(
@@ -291,7 +308,8 @@ export class DocumentsService {
           existing.thumbnailUrl &&
           existing.thumbnailUrl !== data.thumbnailUrl
         ) {
-          const oldThumbPath = existing.thumbnailPath ||
+          const oldThumbPath =
+            existing.thumbnailPath ||
             this.extractStoragePath(existing.thumbnailUrl, userId);
           if (oldThumbPath) {
             filesToDelete.push({ path: oldThumbPath, type: 'thumbnail' });
@@ -321,7 +339,9 @@ export class DocumentsService {
             );
           }
           if (data.fileSize < 100) {
-            throw new BadRequestException('File size must be at least 100 bytes.');
+            throw new BadRequestException(
+              'File size must be at least 100 bytes.',
+            );
           }
         }
 
@@ -336,7 +356,8 @@ export class DocumentsService {
         if (data.fileUrl !== undefined) {
           updateData.fileUrl = data.fileUrl;
           // Extract and store storage path
-          const newFilePath = data.filePath || this.extractStoragePath(data.fileUrl, userId);
+          const newFilePath =
+            data.filePath || this.extractStoragePath(data.fileUrl, userId);
           if (newFilePath) {
             updateData.filePath = newFilePath;
           }
@@ -345,7 +366,8 @@ export class DocumentsService {
           updateData.thumbnailUrl = data.thumbnailUrl || null;
           // Extract and store thumbnail path
           if (data.thumbnailUrl) {
-            const newThumbPath = data.thumbnailPath ||
+            const newThumbPath =
+              data.thumbnailPath ||
               this.extractStoragePath(data.thumbnailUrl, userId);
             if (newThumbPath) {
               updateData.thumbnailPath = newThumbPath;
@@ -523,10 +545,7 @@ export class DocumentsService {
    * @param searchDto - Search parameters
    * @returns Paginated search results
    */
-  async searchDocuments(
-    userId: string,
-    searchDto: SearchDocumentsDto,
-  ) {
+  async searchDocuments(userId: string, searchDto: SearchDocumentsDto) {
     try {
       const page = searchDto.page ?? 0;
       const pageSize = searchDto.pageSize ?? 20;
@@ -627,7 +646,10 @@ export class DocumentsService {
       }
 
       // Add page count range filters
-      if (searchDto.minPages !== undefined || searchDto.maxPages !== undefined) {
+      if (
+        searchDto.minPages !== undefined ||
+        searchDto.maxPages !== undefined
+      ) {
         where.pageCount = {};
         if (searchDto.minPages !== undefined) {
           where.pageCount.gte = searchDto.minPages;
@@ -733,7 +755,9 @@ export class DocumentsService {
         )
         .catch((error) => {
           // Don't fail search if audit logging fails
-          this.logger.warn('Failed to log search audit event', { error: error.message });
+          this.logger.warn('Failed to log search audit event', {
+            error: error.message,
+          });
         });
 
       return {
@@ -919,9 +943,7 @@ export class DocumentsService {
       });
 
       if (!document) {
-        this.logger.warn(
-          `Document ${documentId} not found for user ${userId}`,
-        );
+        this.logger.warn(`Document ${documentId} not found for user ${userId}`);
         throw new NotFoundException('Document not found');
       }
 
@@ -962,10 +984,20 @@ export class DocumentsService {
 
       if (hardDelete) {
         // Hard delete: permanently remove from storage and database
-        return this.hardDeleteDocument(userId, documentId, ipAddress, userAgent);
+        return this.hardDeleteDocument(
+          userId,
+          documentId,
+          ipAddress,
+          userAgent,
+        );
       } else {
         // Soft delete: mark as deleted, schedule background cleanup after retention period
-        return this.softDeleteDocument(userId, documentId, ipAddress, userAgent);
+        return this.softDeleteDocument(
+          userId,
+          documentId,
+          ipAddress,
+          userAgent,
+        );
       }
     } catch (error) {
       if (error instanceof NotFoundException) {
@@ -1023,7 +1055,14 @@ export class DocumentsService {
 
       // Log audit event (async, don't await to avoid blocking)
       this.auditLogService
-        .logDelete(documentId, userId, 'SOFT_DELETE', existing as any, ipAddress, userAgent)
+        .logDelete(
+          documentId,
+          userId,
+          'SOFT_DELETE',
+          existing as any,
+          ipAddress,
+          userAgent,
+        )
         .catch((error) => {
           this.logger.warn(
             `Failed to log audit event for soft delete: ${error.message}`,
@@ -1090,7 +1129,10 @@ export class DocumentsService {
       if (existing.thumbnailPath) {
         filesToDelete.push(existing.thumbnailPath);
       } else if (existing.thumbnailUrl) {
-        const extractedThumbPath = this.extractStoragePath(existing.thumbnailUrl, userId);
+        const extractedThumbPath = this.extractStoragePath(
+          existing.thumbnailUrl,
+          userId,
+        );
         if (extractedThumbPath) {
           filesToDelete.push(extractedThumbPath);
         }
@@ -1099,7 +1141,10 @@ export class DocumentsService {
       // Delete from storage with timeout
       if (filesToDelete.length > 0 && this.supabase) {
         try {
-          this.logger.log(`Deleting ${filesToDelete.length} file(s) from storage`, { files: filesToDelete });
+          this.logger.log(
+            `Deleting ${filesToDelete.length} file(s) from storage`,
+            { files: filesToDelete },
+          );
 
           // Add timeout to prevent hanging (Play Store requirement)
           const deletePromise = this.supabase.storage
@@ -1109,12 +1154,17 @@ export class DocumentsService {
           const { error } = await Promise.race([
             deletePromise,
             new Promise<{ error: any }>((_, reject) =>
-              setTimeout(() => reject(new Error('Storage deletion timeout')), 30000)
+              setTimeout(
+                () => reject(new Error('Storage deletion timeout')),
+                30000,
+              ),
             ),
           ]);
 
           if (error) {
-            this.logger.warn(`Storage deletion had errors: ${error.message}`, { error });
+            this.logger.warn(`Storage deletion had errors: ${error.message}`, {
+              error,
+            });
             // Don't throw - continue with database deletion
           } else {
             storageDeleted = true;
@@ -1123,12 +1173,14 @@ export class DocumentsService {
         } catch (error) {
           this.logger.warn(
             `Storage deletion failed: ${error.message}. Will queue for cleanup.`,
-            { documentId, error: error.message }
+            { documentId, error: error.message },
           );
           // Continue with database deletion
         }
       } else {
-        this.logger.warn('No files to delete from storage or Supabase not configured');
+        this.logger.warn(
+          'No files to delete from storage or Supabase not configured',
+        );
         storageDeleted = true; // Mark as successful if nothing to delete
       }
 
@@ -1148,7 +1200,9 @@ export class DocumentsService {
           },
           userId,
         );
-        this.logger.log(`Queued storage cleanup job for document ${documentId}`);
+        this.logger.log(
+          `Queued storage cleanup job for document ${documentId}`,
+        );
       }
 
       // Step 5: Log audit event (async, don't block)
@@ -1189,6 +1243,244 @@ export class DocumentsService {
   }
 
   /**
+   * Bulk deletes multiple documents
+   * ✅ PRODUCTION-READY: Uses transaction for atomicity, validates ownership
+   *
+   * @param userId - User UUID
+   * @param documentIds - Array of document UUIDs to delete
+   * @param hardDelete - If true, permanently deletes. If false, soft deletes.
+   * @param ipAddress - Optional IP address for audit logging
+   * @param userAgent - Optional user agent for audit logging
+   * @returns Object with deletedCount and failedCount
+   */
+  async bulkDeleteDocuments(
+    userId: string,
+    documentIds: string[],
+    hardDelete: boolean = true,
+    ipAddress?: string,
+    userAgent?: string,
+  ): Promise<{
+    deletedCount: number;
+    failedCount: number;
+    failedDocuments: Array<{ id: string; reason: string }>;
+  }> {
+    const startTime = Date.now();
+    this.logger.log(
+      `Starting bulk delete of ${documentIds.length} documents for user ${userId}`,
+    );
+
+    try {
+      const result = await this.prisma.$transaction(async (tx) => {
+        // 1. Fetch all documents in single query
+        const documents = await tx.document.findMany({
+          where: {
+            id: { in: documentIds },
+          },
+          select: {
+            id: true,
+            userId: true,
+            fileUrl: true,
+            filePath: true,
+            thumbnailUrl: true,
+            thumbnailPath: true,
+            title: true,
+            isDeleted: true,
+          },
+        });
+
+        // 2. Validate all documents belong to user
+        const notOwnedDocs = documents.filter((doc) => doc.userId !== userId);
+        if (notOwnedDocs.length > 0) {
+          this.logger.warn(
+            `User ${userId} attempted to delete documents they don't own`,
+            { notOwnedIds: notOwnedDocs.map((d) => d.id) },
+          );
+          throw new ForbiddenException(
+            `You do not have permission to delete ${notOwnedDocs.length} of the requested documents`,
+          );
+        }
+
+        // 3. Track documents not found
+        const foundIds = new Set(documents.map((d) => d.id));
+        const notFoundIds = documentIds.filter((id) => !foundIds.has(id));
+
+        // 4. Perform bulk operation based on delete type
+        if (hardDelete) {
+          // Hard delete: collect storage paths and delete from DB
+          const filesToDelete: string[] = [];
+
+          documents.forEach((doc) => {
+            if (doc.filePath) {
+              filesToDelete.push(doc.filePath);
+            } else if (doc.fileUrl) {
+              const path = this.extractStoragePath(doc.fileUrl, userId);
+              if (path) filesToDelete.push(path);
+            }
+
+            if (doc.thumbnailPath) {
+              filesToDelete.push(doc.thumbnailPath);
+            } else if (doc.thumbnailUrl) {
+              const thumbPath = this.extractStoragePath(
+                doc.thumbnailUrl,
+                userId,
+              );
+              if (thumbPath) filesToDelete.push(thumbPath);
+            }
+          });
+
+          // Delete from database (atomic)
+          await tx.document.deleteMany({
+            where: {
+              id: { in: documents.map((d) => d.id) },
+            },
+          });
+
+          this.logger.log(
+            `✅ Deleted ${documents.length} documents from database`,
+          );
+
+          return {
+            documents,
+            filesToDelete,
+            notFoundIds,
+            operation: 'HARD_DELETE' as const,
+          };
+        } else {
+          // Soft delete: mark as deleted
+          const now = new Date();
+          await tx.document.updateMany({
+            where: {
+              id: { in: documents.map((d) => d.id) },
+              isDeleted: false,
+            },
+            data: {
+              isDeleted: true,
+              deletedAt: now,
+            },
+          });
+
+          this.logger.log(
+            `✅ Soft deleted ${documents.length} documents from database`,
+          );
+
+          return {
+            documents,
+            filesToDelete: [],
+            notFoundIds,
+            operation: 'SOFT_DELETE' as const,
+          };
+        }
+      });
+
+      // 5. Delete from storage (after DB transaction commits)
+      let storageDeletedCount = 0;
+      let storageFailedCount = 0;
+
+      if (result.filesToDelete.length > 0 && this.supabase) {
+        this.logger.log(
+          `Deleting ${result.filesToDelete.length} files from storage`,
+        );
+
+        try {
+          const { error } = await Promise.race([
+            this.supabase.storage
+              .from(this.storageBucket)
+              .remove(result.filesToDelete),
+            new Promise<{ error: any }>((_, reject) =>
+              setTimeout(
+                () => reject(new Error('Storage deletion timeout')),
+                60000,
+              ),
+            ),
+          ]);
+
+          if (error) {
+            this.logger.warn(`Storage deletion had errors: ${error.message}`);
+            storageFailedCount = result.filesToDelete.length;
+          } else {
+            storageDeletedCount = result.filesToDelete.length;
+            this.logger.log(
+              `✅ Successfully deleted ${storageDeletedCount} files from storage`,
+            );
+          }
+        } catch (error) {
+          this.logger.error(`Storage deletion failed: ${error.message}`);
+          storageFailedCount = result.filesToDelete.length;
+
+          // Queue for background cleanup
+          for (const doc of result.documents) {
+            await this.storageCleanupService
+              .queueCleanup(
+                doc.id,
+                { fileUrl: doc.fileUrl, thumbnailUrl: doc.thumbnailUrl },
+                userId,
+              )
+              .catch((err) =>
+                this.logger.warn(
+                  `Failed to queue cleanup for ${doc.id}: ${err.message}`,
+                ),
+              );
+          }
+        }
+      }
+
+      // 6. Log audit events (async, non-blocking)
+      result.documents.forEach((doc) => {
+        this.auditLogService
+          .logDelete(
+            doc.id,
+            userId,
+            result.operation,
+            doc as any,
+            ipAddress,
+            userAgent,
+          )
+          .catch((error) =>
+            this.logger.warn(
+              `Failed to log audit for ${doc.id}: ${error.message}`,
+            ),
+          );
+      });
+
+      const duration = Date.now() - startTime;
+      const deletedCount = result.documents.length;
+      const failedCount = result.notFoundIds.length;
+
+      this.logger.log(
+        `✅ Bulk delete completed in ${duration}ms: ${deletedCount} deleted, ${failedCount} not found`,
+        {
+          deletedCount,
+          failedCount,
+          storageDeletedCount,
+          storageFailedCount,
+          duration,
+        },
+      );
+
+      return {
+        deletedCount,
+        failedCount,
+        failedDocuments: result.notFoundIds.map((id) => ({
+          id,
+          reason: 'Document not found or already deleted',
+        })),
+      };
+    } catch (error) {
+      if (error instanceof ForbiddenException) {
+        throw error;
+      }
+
+      const duration = Date.now() - startTime;
+      this.logger.error(
+        `Failed to bulk delete documents after ${duration}ms: ${error.message}`,
+        error.stack,
+        { userId, documentCount: documentIds.length },
+      );
+      throw error;
+    }
+  }
+
+  /**
    * Deletes a single file from Supabase Storage
    * ✅ Helper method for reliable single-file deletion
    *
@@ -1207,7 +1499,10 @@ export class DocumentsService {
     const { error } = await Promise.race([
       deletePromise,
       new Promise<{ error: any }>((_, reject) =>
-        setTimeout(() => reject(new Error('Storage deletion timeout after 30s')), 30000)
+        setTimeout(
+          () => reject(new Error('Storage deletion timeout after 30s')),
+          30000,
+        ),
       ),
     ]);
 
@@ -1249,17 +1544,19 @@ export class DocumentsService {
           filesToDelete.push(document.filePath);
           this.logger.debug(`Using stored file path: ${document.filePath}`);
         } else {
-          this.logger.warn(
-            `Invalid stored file path: ${document.filePath}`,
-            { documentId: document.id, userId },
-          );
+          this.logger.warn(`Invalid stored file path: ${document.filePath}`, {
+            documentId: document.id,
+            userId,
+          });
         }
       }
 
       if (document.thumbnailPath) {
         if (PathValidator.isValidStoragePath(document.thumbnailPath, userId)) {
           filesToDelete.push(document.thumbnailPath);
-          this.logger.debug(`Using stored thumbnail path: ${document.thumbnailPath}`);
+          this.logger.debug(
+            `Using stored thumbnail path: ${document.thumbnailPath}`,
+          );
         } else {
           this.logger.warn(
             `Invalid stored thumbnail path: ${document.thumbnailPath}`,
@@ -1271,7 +1568,10 @@ export class DocumentsService {
       // Priority 2: Extract from URLs if stored paths not available
       if (!document.filePath && document.fileUrl) {
         const extractedPath = this.extractStoragePath(document.fileUrl, userId);
-        if (extractedPath && PathValidator.isValidStoragePath(extractedPath, userId)) {
+        if (
+          extractedPath &&
+          PathValidator.isValidStoragePath(extractedPath, userId)
+        ) {
           filesToDelete.push(extractedPath);
           this.logger.debug(`Extracted file path from URL: ${extractedPath}`);
         } else {
@@ -1283,10 +1583,18 @@ export class DocumentsService {
       }
 
       if (!document.thumbnailPath && document.thumbnailUrl) {
-        const extractedThumbPath = this.extractStoragePath(document.thumbnailUrl, userId);
-        if (extractedThumbPath && PathValidator.isValidStoragePath(extractedThumbPath, userId)) {
+        const extractedThumbPath = this.extractStoragePath(
+          document.thumbnailUrl,
+          userId,
+        );
+        if (
+          extractedThumbPath &&
+          PathValidator.isValidStoragePath(extractedThumbPath, userId)
+        ) {
           filesToDelete.push(extractedThumbPath);
-          this.logger.debug(`Extracted thumbnail path from URL: ${extractedThumbPath}`);
+          this.logger.debug(
+            `Extracted thumbnail path from URL: ${extractedThumbPath}`,
+          );
         } else {
           this.logger.warn(
             `Could not extract valid path from thumbnailUrl: ${document.thumbnailUrl}`,
@@ -1310,7 +1618,10 @@ export class DocumentsService {
         const { data, error } = await Promise.race([
           deletePromise,
           new Promise<{ data: any; error: any }>((_, reject) =>
-            setTimeout(() => reject(new Error('Storage deletion timeout after 30s')), 30000)
+            setTimeout(
+              () => reject(new Error('Storage deletion timeout after 30s')),
+              30000,
+            ),
           ),
         ]);
 
@@ -1358,10 +1669,10 @@ export class DocumentsService {
 
         // ✅ Validate path immediately
         if (!PathValidator.isValidStoragePath(path, userId)) {
-          this.logger.warn(
-            `Invalid storage path extracted from URL: ${path}`,
-            { url: url.substring(0, 100), userId }
-          );
+          this.logger.warn(`Invalid storage path extracted from URL: ${path}`, {
+            url: url.substring(0, 100),
+            userId,
+          });
           return null;
         }
 
@@ -1377,4 +1688,3 @@ export class DocumentsService {
     }
   }
 }
-

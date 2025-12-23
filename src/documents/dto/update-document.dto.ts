@@ -103,4 +103,3 @@ export class UpdateDocumentDto {
   @Min(1)
   version?: number; // Current version for optimistic locking (required for safe updates)
 }
-

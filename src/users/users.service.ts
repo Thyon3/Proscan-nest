@@ -1,4 +1,9 @@
-import { Injectable, Logger, ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateProfileDto } from './dto/create-profile.dto';
 
@@ -33,7 +38,9 @@ export class UsersService {
 
         // If email exists but belongs to a different user, it's a conflict
         if (existingProfile && existingProfile.id !== id) {
-          this.logger.warn(`Email ${email} already exists for user ${existingProfile.id}`);
+          this.logger.warn(
+            `Email ${email} already exists for user ${existingProfile.id}`,
+          );
           throw new ConflictException(`Email ${email} is already registered`);
         }
       }
@@ -111,7 +118,10 @@ export class UsersService {
         throw error;
       }
 
-      this.logger.error(`Failed to get profile for user ${id}: ${error.message}`, error.stack);
+      this.logger.error(
+        `Failed to get profile for user ${id}: ${error.message}`,
+        error.stack,
+      );
       throw error;
     }
   }
@@ -139,7 +149,10 @@ export class UsersService {
         throw error;
       }
 
-      this.logger.error(`Failed to get profile for email ${email}: ${error.message}`, error.stack);
+      this.logger.error(
+        `Failed to get profile for email ${email}: ${error.message}`,
+        error.stack,
+      );
       throw error;
     }
   }
@@ -171,9 +184,11 @@ export class UsersService {
       this.logger.log(`Profile ${profile.id} successfully updated`);
       return profile;
     } catch (error) {
-      this.logger.error(`Failed to update profile for user ${id}: ${error.message}`, error.stack);
+      this.logger.error(
+        `Failed to update profile for user ${id}: ${error.message}`,
+        error.stack,
+      );
       throw error;
     }
   }
 }
-

@@ -25,4 +25,3 @@ export class SearchSuggestionsDto {
   @Max(50) // Maximum 50 suggestions
   limit?: number; // Maximum number of suggestions (default: 10)
 }
-

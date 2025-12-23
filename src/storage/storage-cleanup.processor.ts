@@ -8,7 +8,7 @@ import { StorageCleanupJob } from './storage-cleanup.service';
 /**
  * Bull processor for handling storage cleanup jobs
  * Retries failed storage deletions with exponential backoff
- * 
+ *
  * Uses manual registration instead of decorator-based to prevent duplicate handler registration errors
  */
 @Processor('storage-cleanup')
@@ -40,7 +40,9 @@ export class StorageCleanupProcessor implements OnModuleInit {
    */
   async onModuleInit() {
     if (this.isHandlerRegistered) {
-      this.logger.warn('Handler already registered, skipping duplicate registration');
+      this.logger.warn(
+        'Handler already registered, skipping duplicate registration',
+      );
       return;
     }
 
@@ -51,11 +53,18 @@ export class StorageCleanupProcessor implements OnModuleInit {
       });
 
       this.isHandlerRegistered = true;
-      this.logger.log('Successfully registered storage cleanup processor handler');
+      this.logger.log(
+        'Successfully registered storage cleanup processor handler',
+      );
     } catch (error) {
       // If handler already exists, log warning but don't fail
-      if (error.message && error.message.includes('Cannot define the same handler twice')) {
-        this.logger.warn('Handler already registered (likely from hot-reload), continuing...');
+      if (
+        error.message &&
+        error.message.includes('Cannot define the same handler twice')
+      ) {
+        this.logger.warn(
+          'Handler already registered (likely from hot-reload), continuing...',
+        );
         this.isHandlerRegistered = true;
       } else {
         this.logger.error(
@@ -110,10 +119,9 @@ export class StorageCleanupProcessor implements OnModuleInit {
       }
 
       if (filesToDelete.length === 0) {
-        this.logger.warn(
-          `No files to delete for document ${documentId}`,
-          { documentId },
-        );
+        this.logger.warn(`No files to delete for document ${documentId}`, {
+          documentId,
+        });
         return;
       }
 
@@ -124,7 +132,10 @@ export class StorageCleanupProcessor implements OnModuleInit {
 
       if (error) {
         // If files don't exist, that's okay - they're already deleted
-        if (error.message.includes('not found') || error.message.includes('does not exist')) {
+        if (
+          error.message.includes('not found') ||
+          error.message.includes('does not exist')
+        ) {
           this.logger.log(
             `Files already deleted or not found for document ${documentId}`,
             { documentId, files: filesToDelete },
@@ -182,4 +193,3 @@ export class StorageCleanupProcessor implements OnModuleInit {
     }
   }
 }
-

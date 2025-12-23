@@ -12,7 +12,7 @@ import { BadRequestException } from '@nestjs/common';
 export class FileValidator {
   // Allowed file extensions
   private static readonly ALLOWED_EXTENSIONS = ['.pdf', '.docx'];
-  
+
   // Allowed MIME types
   private static readonly ALLOWED_MIME_TYPES = [
     'application/pdf',
@@ -207,4 +207,3 @@ export class FileValidator {
     return [...this.ALLOWED_EXTENSIONS];
   }
 }
-

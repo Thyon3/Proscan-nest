@@ -56,10 +56,10 @@ export class StorageCleanupService {
         removeOnFail: false, // Keep failed jobs for manual inspection
       });
 
-      this.logger.log(
-        `Queued storage cleanup job for document ${documentId}`,
-        { documentId, userId },
-      );
+      this.logger.log(`Queued storage cleanup job for document ${documentId}`, {
+        documentId,
+        userId,
+      });
     } catch (error) {
       this.logger.error(
         `Failed to queue storage cleanup job: ${error.message}`,
@@ -129,4 +129,3 @@ export class StorageCleanupService {
     }
   }
 }
-

@@ -5,7 +5,7 @@ import type { Queue, Job } from 'bull';
 /**
  * Dead Letter Queue Service
  * Play Store Requirement: Handle permanently failed jobs for manual intervention
- * 
+ *
  * Monitors failed jobs and moves them to a dead letter queue after max retries
  */
 @Injectable()
@@ -24,8 +24,10 @@ export class DeadLetterQueueService {
   async processFailedJobs(): Promise<void> {
     try {
       const failedJobs = await this.cleanupQueue.getFailed(0, 100);
-      
-      this.logger.log(`Found ${failedJobs.length} failed jobs in cleanup queue`);
+
+      this.logger.log(
+        `Found ${failedJobs.length} failed jobs in cleanup queue`,
+      );
 
       for (const job of failedJobs) {
         // Check if job has exceeded max attempts
@@ -36,20 +38,24 @@ export class DeadLetterQueueService {
           );
 
           // Add to dead letter queue
-          await this.dlq.add('failed-cleanup', {
-            originalJobId: job.id,
-            originalData: job.data,
-            failedAt: new Date().toISOString(),
-            attempts: job.attemptsMade,
-            error: job.failedReason,
-          }, {
-            removeOnComplete: false, // Keep in DLQ for manual review
-            removeOnFail: false,
-          });
+          await this.dlq.add(
+            'failed-cleanup',
+            {
+              originalJobId: job.id,
+              originalData: job.data,
+              failedAt: new Date().toISOString(),
+              attempts: job.attemptsMade,
+              error: job.failedReason,
+            },
+            {
+              removeOnComplete: false, // Keep in DLQ for manual review
+              removeOnFail: false,
+            },
+          );
 
           // Remove from original queue
           await job.remove();
-          
+
           this.logger.log(`Job ${job.id} moved to dead letter queue`);
         }
       }
@@ -66,7 +72,11 @@ export class DeadLetterQueueService {
    */
   async getDeadLetterJobs(limit = 50): Promise<Job[]> {
     try {
-      const jobs = await this.dlq.getJobs(['waiting', 'active', 'completed', 'failed'], 0, limit - 1);
+      const jobs = await this.dlq.getJobs(
+        ['waiting', 'active', 'completed', 'failed'],
+        0,
+        limit - 1,
+      );
       return jobs;
     } catch (error) {
       this.logger.error(
@@ -87,7 +97,7 @@ export class DeadLetterQueueService {
         throw new Error(`Job ${jobId} not found in dead letter queue`);
       }
 
-      const originalData = (job.data as any).originalData;
+      const originalData = job.data.originalData;
 
       // Re-add to original queue with fresh attempts
       await this.cleanupQueue.add(originalData, {
@@ -120,7 +130,7 @@ export class DeadLetterQueueService {
       await this.dlq.clean(0, 'failed');
       await this.dlq.clean(0, 'active');
       await this.dlq.clean(0, 'wait'); // 'wait' is the correct Bull status, not 'waiting'
-      
+
       this.logger.log('Dead letter queue cleared');
     } catch (error) {
       this.logger.error(

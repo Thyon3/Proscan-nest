@@ -17,7 +17,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 
 /**
  * Audit Log Controller - Admin-only endpoint for querying audit logs
- * 
+ *
  * Note: In production, add an admin role check to SupabaseAuthGuard
  * or create a separate AdminGuard that verifies user has admin privileges
  */
@@ -86,8 +86,12 @@ export class AuditLogController {
     //   throw new ForbiddenException('Admin access required');
     // }
 
-    this.logger.log('Getting all audit logs', { limit, offset, action, userId });
+    this.logger.log('Getting all audit logs', {
+      limit,
+      offset,
+      action,
+      userId,
+    });
     return this.auditLogService.getAllAuditLogs(limit, offset, action, userId);
   }
 }
-

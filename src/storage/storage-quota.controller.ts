@@ -1,5 +1,10 @@
 import { Controller, Get, UseGuards, Logger } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiBearerAuth,
+} from '@nestjs/swagger';
 import { StorageQuotaService } from './storage-quota.service';
 import { SupabaseAuthGuard } from '../auth/guards/supabase-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -24,18 +29,23 @@ export class StorageQuotaController {
    */
   @Get()
   @ApiOperation({ summary: 'Get storage quota status' })
-  @ApiResponse({ status: 200, description: 'Quota status retrieved successfully' })
+  @ApiResponse({
+    status: 200,
+    description: 'Quota status retrieved successfully',
+  })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   async getQuotaStatus(@CurrentUser() user: { id: string }) {
     this.logger.log(`Getting quota status for user ${user.id}`);
-    
+
     const status = await this.quotaService.getQuotaStatus(user.id);
-    
+
     return {
       ...status,
       usageFormatted: StorageQuotaService.formatBytes(status.usage),
       limitFormatted: StorageQuotaService.formatBytes(status.limit),
-      remainingFormatted: StorageQuotaService.formatBytes(status.remainingBytes),
+      remainingFormatted: StorageQuotaService.formatBytes(
+        status.remainingBytes,
+      ),
     };
   }
 }

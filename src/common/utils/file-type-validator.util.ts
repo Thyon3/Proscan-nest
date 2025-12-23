@@ -2,7 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 
 /**
  * File Type Validator - Validates files by magic numbers (file headers)
- * 
+ *
  * Prevents malicious files disguised with different extensions
  * Play Store Security Requirement: Content-based validation, not just extension
  */
@@ -22,7 +22,8 @@ export class FileTypeValidator {
       signatures: [
         Buffer.from([0x50, 0x4b, 0x03, 0x04]), // PK.. (ZIP header, DOCX is zipped XML)
       ],
-      mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      mimeType:
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
       extensions: ['.docx'],
     },
     jpg: {
@@ -56,7 +57,7 @@ export class FileTypeValidator {
 
   /**
    * Validates file type by checking magic numbers and file size
-   * 
+   *
    * @param buffer - File buffer (first 8 bytes minimum)
    * @param fileSize - Total file size in bytes
    * @param expectedType - Expected file type ('pdf' | 'docx' | 'jpg' | 'png')
@@ -71,9 +72,7 @@ export class FileTypeValidator {
   ): void {
     const fileInfo = this.MAGIC_NUMBERS[expectedType];
     if (!fileInfo) {
-      throw new BadRequestException(
-        `Unsupported file type: ${expectedType}`,
-      );
+      throw new BadRequestException(`Unsupported file type: ${expectedType}`);
     }
 
     // Validate file size first (fail fast)
@@ -113,7 +112,7 @@ export class FileTypeValidator {
   /**
    * Validates DOCX content (checks for document.xml presence)
    * DOCX files are ZIP archives containing XML files
-   * 
+   *
    * @param buffer - File buffer
    * @param fileName - File name for error messages
    */
@@ -128,12 +127,16 @@ export class FileTypeValidator {
 
     // Check for "word/document.xml" or "[Content_Types].xml" in the file
     // These are mandatory files in DOCX structure
-    const contentStr = buffer.toString('latin1', 0, Math.min(buffer.length, 4096));
-    
+    const contentStr = buffer.toString(
+      'latin1',
+      0,
+      Math.min(buffer.length, 4096),
+    );
+
     const hasContentTypes = contentStr.includes('[Content_Types].xml');
-    const hasDocumentXml = contentStr.includes('word/document.xml') || 
-                          contentStr.includes('word/');
-    
+    const hasDocumentXml =
+      contentStr.includes('word/document.xml') || contentStr.includes('word/');
+
     if (!hasContentTypes && !hasDocumentXml) {
       throw new BadRequestException(
         `Invalid DOCX file: ${fileName || 'unknown'}. Missing required DOCX structure (not a Word document).`,
@@ -144,7 +147,7 @@ export class FileTypeValidator {
   /**
    * Validates file from uploaded file buffer
    * Convenience method for Express/NestJS file uploads
-   * 
+   *
    * @param file - Uploaded file object with buffer and size
    * @param expectedType - Expected file type
    */
@@ -162,7 +165,7 @@ export class FileTypeValidator {
 
   /**
    * Gets maximum allowed file size for a file type
-   * 
+   *
    * @param fileType - File type
    * @returns Maximum size in bytes
    */
@@ -172,11 +175,13 @@ export class FileTypeValidator {
 
   /**
    * Gets maximum allowed file size in human-readable format
-   * 
+   *
    * @param fileType - File type
    * @returns Size string (e.g., "100 MB")
    */
-  static getMaxFileSizeFormatted(fileType: 'pdf' | 'docx' | 'jpg' | 'png'): string {
+  static getMaxFileSizeFormatted(
+    fileType: 'pdf' | 'docx' | 'jpg' | 'png',
+  ): string {
     const bytes = this.getMaxFileSize(fileType);
     const mb = Math.round(bytes / (1024 * 1024));
     return `${mb} MB`;
@@ -184,7 +189,7 @@ export class FileTypeValidator {
 
   /**
    * Checks if file size is within limits
-   * 
+   *
    * @param fileSize - File size in bytes
    * @param fileType - File type
    * @returns true if within limits, false otherwise

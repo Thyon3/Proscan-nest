@@ -8,4 +8,3 @@ export class SyncDocumentsDto {
   @IsDateString()
   since?: string; // ISO 8601 timestamp
 }
-

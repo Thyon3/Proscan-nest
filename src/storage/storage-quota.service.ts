@@ -59,7 +59,9 @@ export class StorageQuotaService {
       // Estimate: Average document is 2MB (PDF) + 100KB (thumbnail)
       const estimatedSize = documentCount * (2.1 * 1024 * 1024);
 
-      this.logger.debug(`Storage usage for user ${userId}: ${estimatedSize} bytes (${documentCount} documents)`);
+      this.logger.debug(
+        `Storage usage for user ${userId}: ${estimatedSize} bytes (${documentCount} documents)`,
+      );
 
       return estimatedSize;
     } catch (error) {
@@ -77,7 +79,12 @@ export class StorageQuotaService {
   async hasQuotaForFile(
     userId: string,
     fileSize: number,
-  ): Promise<{ hasQuota: boolean; usage: number; limit: number; message?: string }> {
+  ): Promise<{
+    hasQuota: boolean;
+    usage: number;
+    limit: number;
+    message?: string;
+  }> {
     try {
       const [usage, limit] = await Promise.all([
         this.getUserStorageUsage(userId),

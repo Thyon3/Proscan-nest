@@ -168,7 +168,7 @@ export class PathValidator {
     }
 
     // Remove extension and _thumb suffix if present
-    let documentId = fileName
+    const documentId = fileName
       .replace(/\.(pdf|docx|jpg|jpeg|png)$/i, '')
       .replace(/_thumb$/, '');
 
@@ -182,4 +182,3 @@ export class PathValidator {
     return documentId;
   }
 }
-

@@ -91,7 +91,9 @@ export class ProfilesService {
 
       // Validate update data
       if (Object.keys(updateDto).length === 0) {
-        throw new BadRequestException('At least one field must be provided for update');
+        throw new BadRequestException(
+          'At least one field must be provided for update',
+        );
       }
 
       // Prepare update data (only include provided fields)
@@ -141,4 +143,3 @@ export class ProfilesService {
     }
   }
 }
-

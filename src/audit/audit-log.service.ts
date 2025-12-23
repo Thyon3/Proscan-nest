@@ -103,7 +103,11 @@ export class AuditLogService {
 
       this.logger.debug(
         `Audit log created: ${data.action} for document ${data.documentId}`,
-        { documentId: data.documentId, userId: data.userId, action: data.action },
+        {
+          documentId: data.documentId,
+          userId: data.userId,
+          action: data.action,
+        },
       );
     } catch (error) {
       // Don't throw - audit logging should not break the main operation
@@ -176,10 +180,7 @@ export class AuditLogService {
   /**
    * Gets audit logs for a user
    */
-  async getUserAuditLogs(
-    userId: string,
-    limit: number = 50,
-  ): Promise<any[]> {
+  async getUserAuditLogs(userId: string, limit: number = 50): Promise<any[]> {
     try {
       return await this.prisma.documentAuditLog.findMany({
         where: { userId },
@@ -293,4 +294,3 @@ export class AuditLogService {
     }
   }
 }
-

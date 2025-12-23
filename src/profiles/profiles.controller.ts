@@ -88,4 +88,3 @@ export class ProfilesController {
     return this.profilesService.updateProfile(user.id, updateDto);
   }
 }
-

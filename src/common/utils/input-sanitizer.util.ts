@@ -16,7 +16,10 @@ export class InputSanitizer {
    * @param allowNewlines - Whether to allow newline characters (default: false)
    * @returns Sanitized string safe for database storage
    */
-  static sanitizeString(input: string | null | undefined, allowNewlines = false): string {
+  static sanitizeString(
+    input: string | null | undefined,
+    allowNewlines = false,
+  ): string {
     if (!input) return '';
 
     let sanitized = input.trim();
@@ -93,7 +96,9 @@ export class InputSanitizer {
    * @param obj - Object with string values
    * @returns Object with sanitized string values
    */
-  static sanitizeObject(obj: Record<string, any> | null | undefined): Record<string, string> {
+  static sanitizeObject(
+    obj: Record<string, any> | null | undefined,
+  ): Record<string, string> {
     if (!obj || typeof obj !== 'object') return {};
 
     const sanitized: Record<string, string> = {};
@@ -156,4 +161,3 @@ export class InputSanitizer {
     return sanitized;
   }
 }
-

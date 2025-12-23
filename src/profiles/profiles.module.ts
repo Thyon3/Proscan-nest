@@ -19,4 +19,3 @@ import { ConfigModule } from '@nestjs/config';
   exports: [ProfilesService],
 })
 export class ProfilesModule {}
-

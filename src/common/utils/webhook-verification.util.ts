@@ -26,10 +26,11 @@ export function verifySupabaseSignature(
   }
 
   try {
-    const payloadString = typeof payload === 'string' ? payload : JSON.stringify(payload);
+    const payloadString =
+      typeof payload === 'string' ? payload : JSON.stringify(payload);
     const hmac = crypto.createHmac('sha256', secret);
     const digest = hmac.update(payloadString).digest('hex');
-    
+
     // Use timing-safe comparison to prevent timing attacks
     const isValid = crypto.timingSafeEqual(
       Buffer.from(signature),
@@ -46,4 +47,3 @@ export function verifySupabaseSignature(
     return false;
   }
 }
-

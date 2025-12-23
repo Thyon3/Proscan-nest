@@ -49,21 +49,29 @@ export class UsersController {
 
     // Verify webhook signature in production
     if (process.env.NODE_ENV === 'production') {
-      const webhookSecret = this.configService.get<string>('SUPABASE_WEBHOOK_SECRET');
-      
+      const webhookSecret = this.configService.get<string>(
+        'SUPABASE_WEBHOOK_SECRET',
+      );
+
       if (!webhookSecret) {
         this.logger.error('SUPABASE_WEBHOOK_SECRET not configured');
         throw new UnauthorizedException('Webhook secret not configured');
       }
 
-      const isValid = verifySupabaseSignature(payload, signature, webhookSecret);
-      
+      const isValid = verifySupabaseSignature(
+        payload,
+        signature,
+        webhookSecret,
+      );
+
       if (!isValid) {
         this.logger.warn('Invalid webhook signature');
         throw new UnauthorizedException('Invalid webhook signature');
       }
     } else {
-      this.logger.warn('Webhook signature verification skipped in development mode');
+      this.logger.warn(
+        'Webhook signature verification skipped in development mode',
+      );
     }
 
     // Extract user data from payload
@@ -124,7 +132,10 @@ export class UsersController {
       await this.usersService.createOrUpdateProfile(profileData);
       this.logger.log(`Successfully synced user profile: ${user.id}`);
     } catch (error) {
-      this.logger.error(`Failed to sync user profile ${user.id}: ${error.message}`, error.stack);
+      this.logger.error(
+        `Failed to sync user profile ${user.id}: ${error.message}`,
+        error.stack,
+      );
       throw error;
     }
   }
@@ -141,11 +152,10 @@ export class UsersController {
   @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
   async syncProfile(@Body() dto: CreateProfileDto) {
     this.logger.log(`Manual profile sync requested for user: ${dto.id}`);
-    
+
     // In production, add authentication guard here
     // @UseGuards(JwtAuthGuard)
-    
+
     return this.usersService.createOrUpdateProfile(dto);
   }
 }
-

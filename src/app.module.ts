@@ -31,8 +31,12 @@ import { AuditModule } from './audit/audit.module';
       imports: [ConfigModule],
       useFactory: (configService: ConfigService) => {
         // Guard against string values in env
-        const ttlRaw = configService.get<string | number | undefined>('RATE_LIMIT_TTL');
-        const limitRaw = configService.get<string | number | undefined>('RATE_LIMIT_DEFAULT');
+        const ttlRaw = configService.get<string | number | undefined>(
+          'RATE_LIMIT_TTL',
+        );
+        const limitRaw = configService.get<string | number | undefined>(
+          'RATE_LIMIT_DEFAULT',
+        );
 
         const ttl = Number(ttlRaw ?? 60);
         const limit = Number(limitRaw ?? 10);
@@ -40,10 +44,12 @@ import { AuditModule } from './audit/audit.module';
         // Ensure we always pass valid numbers to the module
         // Return type must match ThrottlerModuleOptions
         return {
-          throttlers: [{
-            ttl: Number.isFinite(ttl) && ttl > 0 ? ttl : 60,
-            limit: Number.isFinite(limit) && limit > 0 ? limit : 10,
-          }],
+          throttlers: [
+            {
+              ttl: Number.isFinite(ttl) && ttl > 0 ? ttl : 60,
+              limit: Number.isFinite(limit) && limit > 0 ? limit : 10,
+            },
+          ],
         };
       },
       inject: [ConfigService],
@@ -76,4 +82,4 @@ import { AuditModule } from './audit/audit.module';
     },
   ],
 })
-export class AppModule { }
+export class AppModule {}

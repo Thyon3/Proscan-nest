@@ -63,4 +63,3 @@ export class SearchDocumentsDto {
   @Min(0)
   maxPages?: number; // Maximum page count filter
 }
-
